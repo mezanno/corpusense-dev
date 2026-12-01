@@ -1,57 +1,92 @@
 /**
- * Lot 19 — useDbBackup (cf. docs/roadmap.md, Q11).
+ * Lot 19 — useDbBackup (cf. docs/roadmap.md, Q11) — séquence de safety-export
+ * du lot B du plan de récupération des backups (docs/plan-recuperation-backups-indexeddb.md).
  *
- * Le hook ne fait que deux choses : relayer la sauvegarde/restauration de la base à
- * `databaseRepository.export`/`.import`, et tenir l'état d'avancement (`isBusy`,
- * `exportProgress`, `importProgress`) pendant l'opération. Ses deux flux sont couverts
- * ici À LEUR FRONTIÈRE — les méthodes `export`/`import` de la classe repository sont
- * des espions posés sur `IndexedDBDatabaseRepository.prototype` (seule exception
- * admise par le plan pour ce lot : la sémantique dexie-export-import appartient à la
- * campagne Q2, rien n'est réimplementé ici). Tout le reste tourne sur le stack réel :
- * store Redux (toasts `pushInfo`/`pushError` observés dans la slice `events`), base
- * Dexie réelle (graine et relecture par le VRAI repository collections dans le test
- * d'échec d'import), harnais du lot 0.
+ * Le hook fait trois choses : relayer la sauvegarde/restauration de la base à
+ * `databaseRepository.export`/`.import`, tenir l'état d'avancement (`isBusy`,
+ * `exportProgress`, `importProgress`) pendant l'opération, et — depuis le lot B —
+ * précéder d'un safety-export automatique tout import que le hook n'a pas
+ * définitivement rejeté à la lecture d'en-tête : avant d'appeler
+ * `repository.import`, le hook lit l'en-tête du fichier (`peakImportFile` +
+ * `routeForVersion`, contrat du lot A), exporte la base courante via la frontière
+ * `repository.export`, télécharge le blob sous `corpusense-backup-<date>.json` et
+ * pousse `toast_safety_export_before_import`. Cet ordre protège les deux chemins
+ * destructifs du repository (in-place v32+ avec `clearTablesBeforeImport`, rejeu
+ * v30/v31 avec delete + `importDB`) et tout fichier dont le verdict reste
+ * inconnu (en-tête illisible ou sans version numérique) ; lui seul — une
+ * version lue et hors liste, que le repository rejette de son côté avant de
+ * toucher la base — autorise à court-circuiter l'export (correctif post-lot B).
+ * Ses flux sont couverts ici À LEUR FRONTIÈRE —
+ * les méthodes `export`/`import` de la classe repository sont des espions posés sur
+ * `IndexedDBDatabaseRepository.prototype` (seule exception admise par le plan pour
+ * ce lot : la sémantique dexie-export-import appartient à la campagne Q2, rien
+ * n'est réimplementé ici). Tout le reste tourne sur le stack réel : store Redux
+ * (toasts `pushInfo`/`pushError` observés dans la slice `events`), base Dexie réelle
+ * (graine et relecture par le VRAI repository collections dans le test d'échec
+ * d'import), harnais du lot 0.
  *
  * Comportements verrouillés :
- * - export nominal (l. 26-45) : progression relayée TALE QUE pendant que l'opération
- *   est pendante (`isBusy` vrai, `exportProgress` égal à l'objet reçu, `importProgress`
- *   nul) ; le blob renvoyé par la frontière est passé IDENTIQUE à `URL.createObjectURL`,
- *   un `<a>` est cliqué avec `download = corpusense-backup-<AAAA-MM-JJ>.json` et un href
+ * - export nominal (refactoré via `downloadBlob`, comportement identique) :
+ *   progression relayée TALE QUE pendant que l'opération est pendante (`isBusy`
+ *   vrai, `exportProgress` égal à l'objet reçu, `importProgress` nul) ; le blob
+ *   renvoyé par la frontière est passé IDENTIQUE à `URL.createObjectURL`, un `<a>`
+ *   est cliqué avec `download = corpusense-backup-<AAAA-MM-JJ>.json` et un href
  *   `blob:` (pas de date figée — motif seulement, pas de délai artificiel) ;
- *   `revokeObjectURL` une fois ; toast `toast_export_success` ; `isBusy` retombé à faux
- *   et `exportProgress` remis à nul dans le `finally` ;
- * - export en échec (l. 39-44) : `console.error` + `pushError(toast_export_error)`,
- *   AUCUN appel à `URL.createObjectURL`, aucun clic, pas de toast succès ;
- * - import sans fichier sélectionné (l. 48-49) : retour anticipé AVANT le try —
- *   repository non appelé, aucun toast, pas de reload, et l'input n'est PAS
- *   réinitialisé (le `finally` n'est pas atteint : caractérisé tel quel) ;
- * - import nominal (l. 50-56) : le File est transmis à la frontière PAR IDENTITÉ
- *   d'objet ; progression et `isBusy` pendant l'opération ; toast
- *   `toast_import_success` puis `window.location.reload` exactement une fois ; en
- *   `finally`, `importProgress` remis à nul ET `importInputRef.current.value` vidé
- *   (l'utilisateur peut re-sélectionner le même fichier) — sous la garde
- *   `if (importInputRef.current)` : ref non monté, la réinitialisation est sautée
- *   sans lever, toast et reload compris ;
- * - import en échec (l. 57-63) : `pushError(toast_import_error)`, AUCUN reload (le
- *   plan l'exige explicitement), input quant à lui réinitialisé quand même (il est
- *   dans le `finally` : caractérisé tel quel), base intacte — vérifiée par relecture
- *   via le VRAI repository collections ;
- * - `triggerImportPicker` (l. 66-68) : clique l'input référencé ; `current` nul →
+ *   `revokeObjectURL` une fois ; toast `toast_export_success` ; `isBusy` retombé à
+ *   faux et `exportProgress` remis à nul dans le `finally` ;
+ * - export en échec : `console.error` + `pushError(toast_export_error)`, AUCUN
+ *   appel à `URL.createObjectURL`, aucun clic, pas de toast succès ;
+ * - import sans fichier sélectionné : retour anticipé AVANT tout essai —
+ *   repository non appelé (ni export ni import), aucun toast, pas de reload, et
+ *   l'input n'est PAS réinitialisé (le `finally` n'est pas atteint : caractérisé
+ *   tel quel) ;
+ * - import nominal chemin in-place : le File est transmis à la frontière PAR
+ *   IDENTITÉ d'objet APRÈS que le safety-export a résolu (suite « export-done,
+ *   import-called » verrouillée sur les DEUX routes destructrices, v30 et v33) ;
+ *   progression d'import et `isBusy` pendant l'opération ; toasts
+ *   `toast_safety_export_before_import` puis `toast_import_success`, puis
+ *   `window.location.reload` exactement une fois ; en `finally`, `importProgress`
+ *   remis à nul ET `importInputRef.current.value` vidé (l'utilisateur peut
+ *   re-sélectionner le même fichier) — sous la garde `if (importInputRef.current)` :
+ *   ref non monté, la réinitialisation est sautée sans lever, toasts et reload
+ *   compris ;
+ * - safety-export en échec : import JAMAIS appelé, aucun téléchargement, aucun
+ *   reload, pas de toast succès — `pushError(toast_export_error)` seulement ;
+ * - backup v30/v31 (en-tête lu par `peakImportFile`) : `toast_import_replay_started`
+ *   additionnel entre le toast de safety-export et le toast de succès (le rejeu
+ *   lui-même démarre au reload, contract du lot A) ;
+ * - backup à version définitivement rejetée (en-tête lu, version hors liste
+ *   supportée, ex. v18) : AUCUN safety-export, aucun téléchargement — mais
+ *   `repository.import` est appelé quand même : le rejet vient du `BaseError`
+ *   contractuel du repository (lot A), non dupliqué dans le hook ;
+ *   `pushError(toast_import_error)`, pas de reload, base intacte ;
+ * - en-tête sans verdict (`peakImportFile` lève sur des bytes illisibles OU
+ *   résout sans version numérique — un fichier non JSON ne lève pas sous jsdom,
+ *   clarinet avale l'erreur de parse et `peakImportFile` rend `{}`) : PAS de
+ *   court-circuit, le safety-export garde l'ordre « export résolu → téléchargé
+ *   → import appelé » — le repository re-peek et pourrait router en destructif ;
+ * - import en échec : `pushError(toast_import_error)` (route in-place) ou
+ *   `pushError(toast_import_data_loss)` (route rejeu — la base a pu être vidée
+ *   avant l'échec ; le message renvoie au safety-export téléchargé et au runbook
+ *   `docs/runbook-recuperation-backup.md`, rédigé par le lot D), AUCUN reload (le
+ *   plan l'exige explicitement), input réinitialisé quand même (il est dans le
+ *   `finally` : caractérisé tel quel), base intacte sur le chemin in-place —
+ *   vérifiée par relecture via le VRAI repository collections ;
+ * - `triggerImportPicker` : clique l'input référencé ; `current` nul →
  *   no-op silencieux (`?.`).
  *
- * Caractérisation S-08 (docs/securite.md) — le plan demande de la consigner SANS LA
- * LÉGITIMER : à la couche hook, l'import d'un fichier au contenu arbitraire est transmis
- * tel quel à `databaseRepository.import` — aucune validation de schéma, aucun résumé
- * présenté avant import, aucune sauvegarde préalable (export jamais appelé sur ce
- * chemin). Dès que la frontière réserve, le hook annonce le succès et recharge la
- * page. Tout dépend de ce que dexie-export-import accepte ou rejette : le hook, lui,
- * ne regarde pas. Le correctif S-08 (validation Zod + résumé + backup préalable) reste
- * un chantier DISTINCT de Q11 (règle 7 du plan) ; ce test verrouille l'état présent,
- * il est appelé à changer quand S-08 sera traité.
+ * Caractérisation S-08 (docs/securite.md) — branche « backup préalable » DU
+ * plan de récupération : le lot B équipe ce chemin du safety-export systématique
+ * que S-08 réclamait. Demeure consigné SANS LÉGITIMER : à la couche hook, le
+ * contenu du fichier n'est toujours pas VALIDÉ (l'en-tête n'est lu que pour
+ * router, jamais pour rejeter ici), aucun résumé n'est présenté avant import —
+ * dès que la frontière réserve, le hook annonce le succès et recharge la page.
+ * La validation Zod du schéma et le résumé restent un chantier DISTINCT de Q11
+ * (règle 7 du plan).
  *
  * Frontières navigateur (stubbées au bord, seules coutures avec jsdom) :
- * - `window.location.reload` : jsdom 27 définit `reload` en propriété d'instance NON
- *   configurable de `Location` (le `vi.spyOn(window.location, 'reload')` usuel lève) ;
+ * - `window.location.reload` : jsdom 27 définit `reload` en propriété d'instance
+ *   NON configurable de `Location` (le `vi.spyOn(window.location, 'reload')` usuel lève) ;
  *   la liaison globale `location` exposée par l'environnement jsdom de vitest est en
  *   revanche reconfigurable — remplacée par une valeur portant l'espion, descriptor
  *   d'origine restauré en `afterEach` (jamais `vi.unstubAllGlobals`, qui emporterait
@@ -68,17 +103,21 @@
  *   `value` non vide (le navigateur — et jsdom — n'admettent que la chaîne vide en
  *   affectation programmatique) ne sont simulables proprement : propriétés d'instance
  *   `defineProperty`, seuls points fake du DOM, documentées à la fabrique.
+ * - lecture d'en-tête par `peakImportFile` : FileReader + `blob.slice` réels sous
+ *   jsdom — les scénarios qui comptent sur la version lue utilisent de VRAIS blobs
+ *   `DexieExportJsonStructure` (fabrique `exportBlob` ci-dessous, même exemple que
+ *   le lot A dans `database.import.test.ts`) ; le placeholder
+ *   `'{"dexie-export-import-version":4}'` n'est pas un export valide et n'est gardé
+ *   là où le fichier est justement arbitraire (S-08).
  *
  * Rien d'autre n'est mocké : pas de Dexie, pas de stockage, pas de délai artificiel,
  * pas de `jest.useFakeTimers` ; la pendaison volontaire des opérations (promesses
- * résolues par le test) est la seule façon d'observer `isBusy` EN COURS d'opération.
+ * résolues par le test) est la seule façon d'observer `isBusy` EN COURS d'opération ;
+ * `waitFor` ne sert qu'à laisser la séquence peek → safety-export → import
+ * s'égrener sur les microtâches avant d'observer l'import pendante.
  * Les tests rapides de ce fichier révélaient le race d'`afterEach` documenté au lot 8
  * (le `db.delete()` de `createTestDb` avorte les liveQuery de montage encore ouverts) :
  * la vidange par relance réelle en base est centralisée dans le harnais depuis le lot 41.
- *
- * Couverture : 100 % des lignes, fonctions et branches de `useDbBackup.ts` (v8, mesuré
- * à l'issue du lot) — les deux `catch` et les deux garde-fous (`!file`, `?.current`)
- * sont atteints.
  */
 import { Event, EventType } from '@/data/models/event';
 import { IndexedDBDatabaseRepository } from '@/data/repositories/indexeddb/database';
@@ -91,6 +130,7 @@ import {
 } from '@/hooks/__tests__/harness';
 import i18n from '@/i18n';
 import { RootState } from '@/state/store';
+import { waitFor } from '@testing-library/react';
 import type { ExportProgress } from 'dexie-export-import';
 import type { ChangeEvent } from 'react';
 import { act } from 'react';
@@ -114,6 +154,10 @@ let importSpy: MockInstance<
 
 const reloadSpy = vi.fn<() => void>();
 
+// Blob du safety-export rendu par l'implémentation par défaut de la frontière
+// `export` : les chemins d'import n'attendent jamais un vrai `exportDB`.
+const SAFETY_BLOB = new Blob(['{"safety-export":true}'], { type: 'application/json' });
+
 // Liaison `location` d'origine (accesseur reconfigurable exposé par l'env jsdom de
 // vitest — cf. en-tête) : capturée une fois, restaurée à l'identique en `afterEach`.
 // `vi.unstubAllGlobals()` est proscrit ici : il démolirait aussi les stubs globaux
@@ -126,6 +170,10 @@ const locationDescriptor = Object.getOwnPropertyDescriptor(
 beforeEach(() => {
   exportSpy = vi.spyOn(IndexedDBDatabaseRepository.prototype, 'export');
   importSpy = vi.spyOn(IndexedDBDatabaseRepository.prototype, 'import');
+  // Par défaut, le safety-export réussit immédiatement : les tests d'import
+  // override cette implémentation quand ils testent justement son échec, et les
+  // tests d'export la remplacent par leur scénario.
+  exportSpy.mockResolvedValue(SAFETY_BLOB);
   reloadSpy.mockClear();
   // `window.location.reload` n'est pas espionnable sur l'instance jsdom (cf. en-tête) :
   // on remplace la liaison globale `location`, que le hook résout à l'appel.
@@ -156,6 +204,31 @@ const PROGRESS_PARTIELLE: ExportProgress = {
 
 function toasts(state: RootState): Event[] {
   return state.events.allEvents;
+}
+
+/**
+ * Fichier d'export au vrai format `DexieExportJsonStructure` : `peakImportFile` y lit
+ * `data.databaseVersion` (même exemple que le lot A,
+ * `src/data/repositories/indexeddb/__tests__/database.import.test.ts`, adapté en `File`
+ * pour la sélection simulée de l'input).
+ */
+function exportBlob(databaseVersion: number): File {
+  return new File(
+    [
+      JSON.stringify({
+        formatName: 'dexie',
+        formatVersion: 1,
+        data: {
+          databaseName: 'mezanno',
+          databaseVersion,
+          tables: [{ name: 'tags', schema: 'id', rowCount: 0 }],
+          data: [{ tableName: 'tags', inbound: true, rows: [] }],
+        },
+      }),
+    ],
+    'backup.json',
+    { type: 'application/json' },
+  );
 }
 
 /**
@@ -285,7 +358,7 @@ describe('useDbBackup — export à la frontière databaseRepository.export', ()
 /* ------------------------------------------------------------------ */
 
 describe('useDbBackup — import à la frontière databaseRepository.import', () => {
-  it('aucun fichier sélectionné : retour anticipé — repository non appelé, pas de toast, pas de reload, input NON réinitialisé (caractérisation : le finally n’est pas atteint)', async () => {
+  it('aucun fichier sélectionné : retour anticipé — repository non appelé (safety-export compris), pas de toast, pas de reload, input NON réinitialisé (caractérisation : le finally n’est pas atteint)', async () => {
     const input = makeFileInput([]);
     const { result, store, unmount } = renderDbBackup();
     result.current.importInputRef.current = input;
@@ -295,6 +368,7 @@ describe('useDbBackup — import à la frontière databaseRepository.import', ()
     });
 
     expect(importSpy).not.toHaveBeenCalled();
+    expect(exportSpy).not.toHaveBeenCalled();
     expect(toasts(store.getState())).toEqual([]);
     expect(reloadSpy).not.toHaveBeenCalled();
     expect(input.value).toBe('C:\\fakepath\\backup.json');
@@ -303,10 +377,198 @@ describe('useDbBackup — import à la frontière databaseRepository.import', ()
     unmount();
   });
 
-  it('nominal : fichier passé par identité, progression et isBusy pendant l’opération, toast succès puis reload exactement une fois, importInputRef vidé', async () => {
-    const file = new File(['{"dexie-export-import-version":4}'], 'backup.json', {
-      type: 'application/json',
+  it.each([30, 33])(
+    'safety-export déclenché avant tout écrasement, sur la route v%i aussi : export résolu puis téléchargé puis import appelé (suite verrouillée)',
+    async (version) => {
+      const sequence: string[] = [];
+      exportSpy.mockImplementation(async (progressCallback) => {
+        progressCallback(PROGRESS_PARTIELLE);
+        await Promise.resolve();
+        sequence.push('export-done');
+        return SAFETY_BLOB;
+      });
+      importSpy.mockImplementation(async () => {
+        sequence.push('import-called');
+      });
+
+      const file = exportBlob(version);
+      const input = makeFileInput([file]);
+      const { result, store, unmount } = renderDbBackup();
+      result.current.importInputRef.current = input;
+      const clickedAnchors = captureAnchorClicks();
+
+      await act(async () => {
+        await result.current.importDatabase(changeEvent(input));
+      });
+
+      // L'export a RÉSOLU avant que l'import (destructeur) soit appelé.
+      expect(sequence).toEqual(['export-done', 'import-called']);
+      expect(exportSpy).toHaveBeenCalledTimes(1);
+      expect(importSpy).toHaveBeenCalledTimes(1);
+      expect(importSpy.mock.calls[0][0]).toBe(file);
+      // Le safety-export est téléchargé sous le nom du backup ordinaire…
+      expect(clickedAnchors).toHaveLength(1);
+      expect(clickedAnchors[0].download).toMatch(/^corpusense-backup-\d{4}-\d{2}-\d{2}\.json$/);
+      // …et l'utilisateur est informé avant l'écrasement.
+      const expected = [
+        { message: i18n.t('toast_safety_export_before_import'), type: EventType.INFO },
+      ];
+      if (version === 30) {
+        expected.push({ message: i18n.t('toast_import_replay_started'), type: EventType.INFO });
+      }
+      expect(toasts(store.getState())).toEqual([
+        ...expected,
+        { message: i18n.t('toast_import_success'), type: EventType.INFO },
+      ]);
+      expect(reloadSpy).toHaveBeenCalledTimes(1);
+      // La progression du safety-export est retombée dans son `finally`.
+      expect(result.current.exportProgress).toBeNull();
+      expect(result.current.isBusy).toBe(false);
+      expect(input.value).toBe('');
+
+      unmount();
+    },
+  );
+
+  it('backup à version définitivement rejetée (v18, en-tête lu hors liste) : AUCUN safety-export, aucun téléchargement — import appelé quand même, le rejet vient du repository', async () => {
+    // Pas d'override d'`import` : le VRAI repository re-peek le fichier et lève
+    // le `BaseError` contractuel du lot A avant toute transaction (le hook ne
+    // duplique pas ce message ; seul `console.error` le propage, le toast reste
+    // „toast_import_error“). Le court-circuit du safety-export est sûr ici : la
+    // base ne sera pas touchée.
+    await seedCollection(makeCollection({ id: 'dbb-v18', name: 'Témoin' }));
+    const consoleError = vi.spyOn(console, 'error').mockImplementation(() => {});
+
+    const file = exportBlob(18);
+    const input = makeFileInput([file]);
+    const { result, store, unmount } = renderDbBackup();
+    result.current.importInputRef.current = input;
+    const clickedAnchors = captureAnchorClicks();
+    const createObjectUrl = vi.spyOn(URL, 'createObjectURL');
+
+    await act(async () => {
+      await result.current.importDatabase(changeEvent(input));
     });
+
+    expect(exportSpy).not.toHaveBeenCalled();
+    expect(importSpy).toHaveBeenCalledTimes(1);
+    expect(importSpy.mock.calls[0][0]).toBe(file);
+    expect(clickedAnchors).toHaveLength(0);
+    expect(createObjectUrl).not.toHaveBeenCalled();
+    expect(consoleError).toHaveBeenCalledTimes(1);
+    expect(String(consoleError.mock.calls[0][1])).toMatch(
+      /Unsupported database backup version: 18/,
+    );
+    expect(toasts(store.getState())).toEqual([
+      { message: i18n.t('toast_import_error'), type: EventType.ERROR },
+    ]);
+    expect(reloadSpy).not.toHaveBeenCalled();
+    expect(result.current.isBusy).toBe(false);
+    expect(input.value).toBe('');
+    // La base courante est restée intacte (garde du repository, antérieure à
+    // tout écrasement — vérifiée par relecture comme sur le chemin in-place).
+    const read = await getCollectionRepository().getById('dbb-v18');
+    expect(read.ok && read.value?.name).toBe('Témoin');
+
+    unmount();
+  });
+
+  // Verrou de sûreté du correctif : seule une version NUMÉRIQUE lue dans
+  // l'en-tête fonde un verdict. Sans elle — `peakImportFile` lève (bytes UTF-8
+  // invalides) OU résout un parse partiel dépourvu de version (les fichiers non
+  // JSON ne lèvent pas sous jsdom : clarinet avale l'erreur et `peakImportFile`
+  // rend `{}`) — le hook n'a aucun verdict et le repository, qui re-peek le
+  // même fichier, pourrait très bien router l'import sur une voie destructive.
+  // Le safety-export garde donc l'ordre « export résolu → téléchargé → import
+  // appelé » dans les deux sous-cas.
+  it.each([
+    {
+      cas: 'fichier non JSON (peek résout sans version)',
+      file: new File(['ceci n’est pas un export dexie'], 'sans-version.json', {
+        type: 'application/json',
+      }),
+    },
+    {
+      cas: 'bytes UTF-8 invalides (peek lève)',
+      file: new File([new Uint8Array([0xff, 0xfe, 0x00, 0x81])], 'illisible.json'),
+    },
+  ])(
+    'en-tête illisible — $cas : le safety-export précède TOUJOURS l’appel à import',
+    async ({ file }) => {
+      const sequence: string[] = [];
+      exportSpy.mockImplementation(async (progressCallback) => {
+        progressCallback(PROGRESS_PARTIELLE);
+        await Promise.resolve();
+        sequence.push('export-done');
+        return SAFETY_BLOB;
+      });
+      importSpy.mockImplementation(async () => {
+        sequence.push('import-called');
+      });
+      // Le second sous-cas loggue « Unreadable backup header » : silencié sans
+      // assertion de comptage, le premier sous-cas ne logge rien.
+      vi.spyOn(console, 'error').mockImplementation(() => {});
+
+      const input = makeFileInput([file]);
+      const { result, store, unmount } = renderDbBackup();
+      result.current.importInputRef.current = input;
+      const clickedAnchors = captureAnchorClicks();
+
+      await act(async () => {
+        await result.current.importDatabase(changeEvent(input));
+      });
+
+      expect(sequence).toEqual(['export-done', 'import-called']);
+      expect(exportSpy).toHaveBeenCalledTimes(1);
+      expect(importSpy).toHaveBeenCalledTimes(1);
+      expect(importSpy.mock.calls[0][0]).toBe(file);
+      expect(clickedAnchors).toHaveLength(1);
+      expect(clickedAnchors[0].download).toMatch(/^corpusense-backup-\d{4}-\d{2}-\d{2}\.json$/);
+      expect(toasts(store.getState())).toEqual([
+        { message: i18n.t('toast_safety_export_before_import'), type: EventType.INFO },
+        { message: i18n.t('toast_import_success'), type: EventType.INFO },
+      ]);
+      expect(reloadSpy).toHaveBeenCalledTimes(1);
+      expect(result.current.exportProgress).toBeNull();
+      expect(input.value).toBe('');
+
+      unmount();
+    },
+  );
+
+  it('échec du safety-export : import JAMAIS appelé, aucun téléchargement, pas de reload, pas de toast succès — pushError „toast_export_error“ seulement', async () => {
+    exportSpy.mockRejectedValue(new Error('export refused'));
+    const consoleError = vi.spyOn(console, 'error').mockImplementation(() => {});
+
+    const file = exportBlob(33);
+    const input = makeFileInput([file]);
+    const { result, store, unmount } = renderDbBackup();
+    result.current.importInputRef.current = input;
+    const clickedAnchors = captureAnchorClicks();
+    const createObjectUrl = vi.spyOn(URL, 'createObjectURL');
+
+    await act(async () => {
+      await result.current.importDatabase(changeEvent(input));
+    });
+
+    expect(consoleError).toHaveBeenCalledTimes(1);
+    expect(exportSpy).toHaveBeenCalledTimes(1);
+    expect(importSpy).not.toHaveBeenCalled();
+    expect(createObjectUrl).not.toHaveBeenCalled();
+    expect(clickedAnchors).toHaveLength(0);
+    expect(toasts(store.getState())).toEqual([
+      { message: i18n.t('toast_export_error'), type: EventType.ERROR },
+    ]);
+    expect(reloadSpy).not.toHaveBeenCalled();
+    expect(result.current.isBusy).toBe(false);
+    // Le `finally` commun atteint : l'input est vidé malgré l'abandon.
+    expect(input.value).toBe('');
+
+    unmount();
+  });
+
+  it('nominal : fichier passé par identité après le safety-export, progression et isBusy pendant l’opération, toasts puis reload exactement une fois, importInputRef vidé', async () => {
+    const file = exportBlob(33);
     const input = makeFileInput([file]);
     const resolvers: Array<() => void> = [];
     const pending = new Promise<void>((resolve) => {
@@ -319,12 +581,15 @@ describe('useDbBackup — import à la frontière databaseRepository.import', ()
 
     const { result, store, unmount } = renderDbBackup();
     result.current.importInputRef.current = input;
+    captureAnchorClicks();
 
     let operation: Promise<void> = Promise.resolve();
     await act(async () => {
       operation = result.current.importDatabase(changeEvent(input));
     });
-    expect(importSpy).toHaveBeenCalledTimes(1);
+    // La séquence peek → safety-export → import s'égrène sur les microtâches :
+    // on attend que l'import ait été appelé, puis on l'observe pendante.
+    await waitFor(() => expect(importSpy).toHaveBeenCalledTimes(1));
     expect(importSpy.mock.calls[0][0]).toBe(file);
     expect(result.current.isBusy).toBe(true);
     expect(result.current.importProgress).toEqual(PROGRESS_PARTIELLE);
@@ -339,24 +604,25 @@ describe('useDbBackup — import à la frontière databaseRepository.import', ()
     expect(result.current.isBusy).toBe(false);
     expect(result.current.importProgress).toBeNull();
     expect(toasts(store.getState())).toEqual([
+      { message: i18n.t('toast_safety_export_before_import'), type: EventType.INFO },
       { message: i18n.t('toast_import_success'), type: EventType.INFO },
     ]);
     expect(reloadSpy).toHaveBeenCalledTimes(1);
     expect(input.value).toBe('');
-    expect(exportSpy).not.toHaveBeenCalled();
 
     unmount();
   });
 
-  it('échec à la frontière : pushError „toast_import_error“, AUCUN reload, input réinitialisé quand même (finally), base intacte (relecture par le vrai repository collections)', async () => {
+  it('échec à la frontière (route in-place) : pushError „toast_import_error“, AUCUN reload, input réinitialisé quand même (finally), base intacte (relecture par le vrai repository collections)', async () => {
     await seedCollection(makeCollection({ id: 'dbb-collection', name: 'Témoin' }));
     importSpy.mockRejectedValue(new Error('corrupted backup'));
     const consoleError = vi.spyOn(console, 'error').mockImplementation(() => {});
 
-    const file = new File(['peu importe'], 'backup.json');
+    const file = exportBlob(33);
     const input = makeFileInput([file]);
     const { result, store, unmount } = renderDbBackup();
     result.current.importInputRef.current = input;
+    captureAnchorClicks();
 
     await act(async () => {
       await result.current.importDatabase(changeEvent(input));
@@ -364,6 +630,7 @@ describe('useDbBackup — import à la frontière databaseRepository.import', ()
 
     expect(consoleError).toHaveBeenCalledTimes(1);
     expect(toasts(store.getState())).toEqual([
+      { message: i18n.t('toast_safety_export_before_import'), type: EventType.INFO },
       { message: i18n.t('toast_import_error'), type: EventType.ERROR },
     ]);
     expect(reloadSpy).not.toHaveBeenCalled();
@@ -376,13 +643,67 @@ describe('useDbBackup — import à la frontière databaseRepository.import', ()
     unmount();
   });
 
+  it('échec sur la route rejeu (backup v30) : pushError „toast_import_data_loss“ renvoyant au safety-export et au runbook, AUCUN reload', async () => {
+    importSpy.mockRejectedValue(new Error('importDB failed after delete'));
+    const consoleError = vi.spyOn(console, 'error').mockImplementation(() => {});
+
+    const file = exportBlob(30);
+    const input = makeFileInput([file]);
+    const { result, store, unmount } = renderDbBackup();
+    result.current.importInputRef.current = input;
+    captureAnchorClicks();
+
+    await act(async () => {
+      await result.current.importDatabase(changeEvent(input));
+    });
+
+    expect(consoleError).toHaveBeenCalledTimes(1);
+    // Le safety-export a bien été téléchargé AVANT la tentative destructrice :
+    // c'est lui que le toast de perte de données met en avant.
+    expect(exportSpy).toHaveBeenCalledTimes(1);
+    expect(toasts(store.getState())).toEqual([
+      { message: i18n.t('toast_safety_export_before_import'), type: EventType.INFO },
+      { message: i18n.t('toast_import_data_loss'), type: EventType.ERROR },
+    ]);
+    expect(reloadSpy).not.toHaveBeenCalled();
+    expect(result.current.isBusy).toBe(false);
+    expect(input.value).toBe('');
+
+    unmount();
+  });
+
+  it('backup v30 : toast „toast_import_replay_started« entre le safety-export et le succès — le rejeu démarre au reload', async () => {
+    importSpy.mockImplementation(async () => undefined);
+
+    const file = exportBlob(30);
+    const input = makeFileInput([file]);
+    const { result, store, unmount } = renderDbBackup();
+    result.current.importInputRef.current = input;
+    captureAnchorClicks();
+
+    await act(async () => {
+      await result.current.importDatabase(changeEvent(input));
+    });
+
+    expect(toasts(store.getState())).toEqual([
+      { message: i18n.t('toast_safety_export_before_import'), type: EventType.INFO },
+      { message: i18n.t('toast_import_replay_started'), type: EventType.INFO },
+      { message: i18n.t('toast_import_success'), type: EventType.INFO },
+    ]);
+    expect(reloadSpy).toHaveBeenCalledTimes(1);
+    expect(result.current.isBusy).toBe(false);
+
+    unmount();
+  });
+
   it('ref non monté pendant l’import : le finally saute la réinitialisation sous sa garde `if (importInputRef.current)` sans lever', async () => {
-    const file = new File(['{"dexie-export-import-version":4}'], 'backup.json');
+    const file = exportBlob(33);
     importSpy.mockImplementation(async () => undefined);
 
     const { result, store, unmount } = renderDbBackup();
+    captureAnchorClicks();
     // `importInputRef.current` reste nul (personne n'a monté le ref) — l'import doit
-    // néanmoins aboutir, toast et reload compris.
+    // néanmoins aboutir, toasts et reload compris.
     expect(result.current.importInputRef.current).toBeNull();
 
     await act(async () => {
@@ -390,6 +711,7 @@ describe('useDbBackup — import à la frontière databaseRepository.import', ()
     });
 
     expect(toasts(store.getState())).toEqual([
+      { message: i18n.t('toast_safety_export_before_import'), type: EventType.INFO },
       { message: i18n.t('toast_import_success'), type: EventType.INFO },
     ]);
     expect(reloadSpy).toHaveBeenCalledTimes(1);
@@ -404,12 +726,18 @@ describe('useDbBackup — import à la frontière databaseRepository.import', ()
 /* ------------------------------------------------------------------ */
 
 describe('useDbBackup — caractérisation S-08 : import sans validation de schéma à la couche hook', () => {
-  it('contenu arbitraire accepté par la frontière : transmis PAR IDENTITÉ, sans lecture ni backup préalable, succès annoncé et page rechargée', async () => {
+  it('contenu arbitraire accepté par la frontière : transmis PAR IDENTITÉ, résumé jamais présenté, mais safety-export préalable désormais systématique', async () => {
     // REGISTRE DE SÉCURITÉ S-08 (docs/securite.md, A08) : « Import de base sans
-    // validation de schéma du JSON importé ». Le correctif documenté (validation Zod
-    // + résumé avant import + sauvegarde automatique préalable) est un CHANTIER
-    // DISTINCT — ce test characterise l'absence de toute validation côté hook et
-    // n'en aucun cas une légitimation : il est appelé à changer quand S-08 sera traité.
+    // validation de schéma du JSON importé ». Le lot B du plan de récupération a
+    // fermé le volet « sauvegarde automatique préalable » de ce correctif : le
+    // safety-export est déclenché avant tout import sans verdict de rejet —
+    // un contenu arbitraire n'en fournit jamais (caractérisé ici), le
+    // court-circuit ne vaut que pour une version lue et hors liste.
+    // Demeure consigné, sans le légitimer : l'en-tête du fichier n'est LU que pour
+    // router la restauration, jamais validé à la couche hook — aucun résumé n'est
+    // présenté avant import, et dès que la frontière réserve, le hook annonce le
+    // succès et recharge. La validation Zod du schéma reste un chantier DISTINCT
+    // de Q11 (règle 7 du plan) ; ce test verrouille l'état présent de ce volet-là.
     const file = new File(['ceci n’est pas un export dexie'], 'arbitraire.json', {
       type: 'application/json',
     });
@@ -418,19 +746,21 @@ describe('useDbBackup — caractérisation S-08 : import sans validation de sch�
 
     const { result, store, unmount } = renderDbBackup();
     result.current.importInputRef.current = input;
+    captureAnchorClicks();
 
     await act(async () => {
       await result.current.importDatabase(changeEvent(input));
     });
 
-    // Rien n'est regardé avant la frontière : le File arrive tel quel…
+    // Le contenu n'est pas regardé au-delà de l'en-tête de routage : le File
+    // arrive tel quel à la frontière…
     expect(importSpy).toHaveBeenCalledTimes(1);
     expect(importSpy.mock.calls[0][0]).toBe(file);
-    // …aucune sauvegarde préalable n'est déclenchée (l'autre méthode de la frontière
-    // n'est pas appelée)…
-    expect(exportSpy).not.toHaveBeenCalled();
+    // …mais le safety-export préalable a bien été exporté et téléchargé.
+    expect(exportSpy).toHaveBeenCalledTimes(1);
     // …et si la frontière réserve, le hook déclare le succès et recharge.
     expect(toasts(store.getState())).toEqual([
+      { message: i18n.t('toast_safety_export_before_import'), type: EventType.INFO },
       { message: i18n.t('toast_import_success'), type: EventType.INFO },
     ]);
     expect(reloadSpy).toHaveBeenCalledTimes(1);

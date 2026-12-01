@@ -400,12 +400,13 @@ describe('IndexedDB timestamps', () => {
   });
 
   it('rejects unsupported backups before clearing the database', async () => {
-    const legacy = await seedLegacyDatabase(31);
+    // v31 is recoverable by replay since lot A; the flattened pre-v30 era stays rejected.
+    const legacy = await seedLegacyDatabase(18);
     const backup = await exportDB(legacy);
     legacy.close();
     await db.open();
     await expect(new IndexedDBDatabaseRepository().import(backup, () => true)).rejects.toThrow(
-      'Unsupported database backup version: 31',
+      'Unsupported database backup version: 18 (récupérables : v30, v31 par rejeu ; v32+ in-place)',
     );
     expect(await db.tags.get('existing')).toMatchObject({ label: 'Existing' });
   });
