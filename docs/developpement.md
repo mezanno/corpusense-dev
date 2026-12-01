@@ -130,6 +130,10 @@ Issues du plan de cohérence UI exécuté (2026-11-13 → 2026-11-17, décision 
 | Build, PWA, chunks                     | `vite.config.ts`                                                |
 | Déploiement                            | `.github/workflows/deploy.yml`                                  |
 
+### Récupérer un backup d'une ancienne version
+
+L'import de la carte « Sauvegarde / Restauration » (onglet Configuration) route le fichier selon la version de schéma inscrite dans son en-tête (`databaseVersion`) : v32, v33 et la version courante s'importent **in-place** ; v30 et v31 sont restaurés par **rejeu** (base effacée puis recréée à la version du fichier, le rechargement exécute la chaîne de migrations de `db.ts` — voir [architecture.md §7](./architecture.md#7-modèle-de-données)) ; toute autre version est rejetée sans toucher à la base. Tout import susceptible d'écraser la base est préalablement précédé d'un **safety-export** automatique (sauf rejet confirmé d'office). Quand un import échoue — notamment la base bloquée à v30/v31 après une migration récalcitrante —, la procédure de récupération pas à pas, exécutable sans connaître le code, est dans le [runbook de récupération des backups](./runbook-recuperation-backup.md).
+
 ## 5. Pièges connus
 
 1. **Migrations Dexie** : `.upgrade()` ne fait que le structurel ; la migration `storedManifests/convertedFiles → sources` est déclenchée manuellement depuis l'UI (`migrateAllSources()`). Toujours figer l'ordre des tableaux avant de supprimer un champ de tri (cf. v31).

@@ -8,7 +8,7 @@ Cinq couches distinctes, toutes présentes dans le source :
 Concept métier   →  Vocabulaire versionné (CONTEXT.md) : Collection, Canvas, Source, Worker, Task…
 Modèle applicatif→  Types + schémas de validation (Zod, .strict() sur les entités complexes)
 Représentation   →  DTO d'entrée (*CreateDTO) ; séparation *Details (léger) / *Content (payload lourd)
-Persistence      →  Stores indexés (Dexie v32, 20 stores), migrations versionnées .upgrade()
+Persistence      →  Stores indexés (Dexie v34, 21 stores applicatifs), migrations versionnées .upgrade()
 ```
 
 Points saillants transférables :
