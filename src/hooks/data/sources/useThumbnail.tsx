@@ -9,7 +9,7 @@ import useSources from './useSources';
 const useThumbnail = ({ canvas, sourceId }: { canvas: Canvas; sourceId: string }) => {
   const { t } = useTranslation();
   const { getSourceWithContent } = useSources();
-  const { getLocalObjectUrl } = useCollectionContext();
+  const { getLocalObjectUrl, localUrlRevision } = useCollectionContext();
 
   // 1. Synchronous resolution for standard IIIF canvas thumbnails (0ms delay)
   const syncThumbnail = useMemo(() => {
@@ -37,6 +37,11 @@ const useThumbnail = ({ canvas, sourceId }: { canvas: Canvas; sourceId: string }
       syncThumbnail,
       t,
       getLocalObjectUrl,
+      // Les fonctions ci-dessus se hachent en `null` (JSON.stringify) : seule cette
+      // révision sérialisable change le hash quand `openCollection` révoque les URLs
+      // objet détenues par ce cache (staleTime 10 min) — sans elle, une URL révoquée
+      // resservirait indéfiniment et les vignettes locales ne s'afficheraient plus.
+      localUrlRevision,
     ],
     queryFn: async ({ signal }): Promise<IIIFExternalWebResource[]> => {
       if (signal.aborted) {

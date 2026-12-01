@@ -11,6 +11,7 @@ type CollectionContextValue = {
   openCollection: (collectionId: string) => void;
   removeFromOpenedCollections: (id: string) => void;
   getLocalObjectUrl: (path: string, handle: FileSystemDirectoryHandle) => Promise<string>;
+  localUrlRevision: number;
 };
 
 const CollectionContext = createContext<CollectionContextValue | undefined>(undefined);
@@ -24,6 +25,11 @@ export const CollectionProvider = ({ children }: Props) => {
   const [openedIds, setOpenedIds] = useState<string[]>([]);
   const collectionLiveRepository = useMemo(() => getCollectionLiveRepository(), []);
   const [localUrlObjectsMap, setLocalUrlObjectsMap] = useState<Record<string, string>>({});
+  // Génération des URLs objet locales : incrémentée à chaque révocation. Les URLs révoquées
+  // restent valides en chaîne dans le cache react-query de `useThumbnail` (staleTime 10 min) :
+  // ce compteur, sérialisable, est leur seul invalideur dans la queryKey (une identité de
+  // fonction dans une clé se hache en `null` et ne change rien).
+  const [localUrlRevision, setLocalUrlRevision] = useState(0);
 
   const openedCollections = useLiveQuery(
     collectionLiveRepository.getAllDetailsByIds(openedIds),
@@ -36,8 +42,12 @@ export const CollectionProvider = ({ children }: Props) => {
       setOpenedIds((prev) => (prev.includes(id) ? prev : [...prev, id]));
       setCollectionId(id);
       //clear the local url objects map (and revoke url objects) when opening a new collection to avoid keeping urls of previous collection that might not be relevant anymore
-      Object.values(localUrlObjectsMap).forEach((url) => URL.revokeObjectURL(url));
+      const revoked = Object.values(localUrlObjectsMap);
+      revoked.forEach((url) => URL.revokeObjectURL(url));
       setLocalUrlObjectsMap({});
+      // Les caches qui détiennent ces URLs (useThumbnail) ne peuvent pas être invalidés
+      // d'ici : seul le bump, porté par la queryKey, force à les recharger.
+      if (revoked.length > 0) setLocalUrlRevision((r) => r + 1);
     },
     [localUrlObjectsMap],
   );
@@ -68,6 +78,7 @@ export const CollectionProvider = ({ children }: Props) => {
     openCollection,
     removeFromOpenedCollections,
     getLocalObjectUrl,
+    localUrlRevision,
   };
 
   return <CollectionContext.Provider value={value}>{children}</CollectionContext.Provider>;

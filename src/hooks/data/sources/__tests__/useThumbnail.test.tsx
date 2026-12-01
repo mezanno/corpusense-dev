@@ -68,6 +68,7 @@
  */
 import canvasWithImage from '@/__tests__/canvasWithImage.json';
 import manifestFixture from '@/__tests__/manifest.json';
+import { useCollectionContext } from '@/components/reducers/CollectionContext';
 import { AddSourceDTO } from '@/data/models/source/source.dto';
 import { getSourceRepository } from '@/data/repositories/indexeddb/dbFactory';
 import {
@@ -79,6 +80,7 @@ import {
 import { useFSHandleStore } from '@/state/zustand/useFSHandleStore';
 import { Canvas } from '@iiif/presentation-3';
 import type { QueryCache } from '@tanstack/react-query';
+import { act } from '@testing-library/react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import useThumbnail from '../useThumbnail';
 
@@ -404,6 +406,41 @@ describe('useThumbnail — source locale', () => {
     expect(result.current.isLoading).toBe(false);
     expect(handle.getFileHandle).toHaveBeenCalledTimes(1);
     expect(result.current.thumbnail[0]?.id).toMatch(/^blob:/);
+  });
+
+  it('révocation des URLs objet par openCollection : la vignette est rechargée, jamais resservie morte', async () => {
+    // Le provider CollectionContext révoque ses URLs objet à chaque ouverture de collection.
+    // Le cache react-query de ce hook (staleTime 10 min) détient la CHAÎNE de l'URL révoquée :
+    // sans invalidation, les galeries de sources locales (CollectionInspectorGalleryItemContent,
+    // ManifestCanvasGalleryItem) rendraient indéfiniment une image morte. L'invalideur est le
+    // compteur de génération localUrlRevision, porté par la queryKey (une identité de fonction
+    // dans une clé se hache en null et ne change rien — mécanique vérifiée en lot 8).
+    const handle = makeFakeDirectoryHandle('dossier', ['page-001.png']);
+    registerLocalHandles(handle);
+    const sourceId = await seedLocalSource('dossier');
+    const canvas = canvasWithLocalThumbnail('dossier/page-001.png');
+
+    const { result, queryClient } = renderHookWithHarness(() => ({
+      thumb: useThumbnail({ canvas, sourceId }),
+      collection: useCollectionContext(),
+    }));
+
+    await vi.waitFor(() => expect(result.current.thumb.isLoading).toBe(false));
+    const firstUrl = result.current.thumb.thumbnail[0]?.id;
+    expect(firstUrl).toMatch(/^blob:/);
+    expect(handle.getFileHandle).toHaveBeenCalledTimes(1);
+
+    act(() => result.current.collection.openCollection('collection-quelconque'));
+
+    await vi.waitFor(() => {
+      const url = result.current.thumb.thumbnail[0]?.id;
+      expect(url).toMatch(/^blob:/);
+      expect(url).not.toBe(firstUrl);
+    });
+    expect(result.current.thumb.error).toBeNull();
+    expect(handle.getFileHandle).toHaveBeenCalledTimes(2);
+    // deux entrées de cache : la clé avec révoquation (URL morte) ne ressert plus rien
+    expect(thumbnailEntries(queryClient.getQueryCache()).length).toBe(2);
   });
 
   it('la queryKey suit sourceId puis le chemin de vignette : chaque clé repart une fois', async () => {
