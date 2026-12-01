@@ -5,13 +5,18 @@
  * Le hook fait trois choses : relayer la sauvegarde/restauration de la base à
  * `databaseRepository.export`/`.import`, tenir l'état d'avancement (`isBusy`,
  * `exportProgress`, `importProgress`) pendant l'opération, et — depuis le lot B —
- * précéder TOUT import d'un safety-export automatique : avant d'appeler
+ * précéder d'un safety-export automatique tout import que le hook n'a pas
+ * définitivement rejeté à la lecture d'en-tête : avant d'appeler
  * `repository.import`, le hook lit l'en-tête du fichier (`peakImportFile` +
  * `routeForVersion`, contrat du lot A), exporte la base courante via la frontière
  * `repository.export`, télécharge le blob sous `corpusense-backup-<date>.json` et
  * pousse `toast_safety_export_before_import`. Cet ordre protège les deux chemins
  * destructifs du repository (in-place v32+ avec `clearTablesBeforeImport`, rejeu
- * v30/v31 avec delete + `importDB`). Ses flux sont couverts ici À LEUR FRONTIÈRE —
+ * v30/v31 avec delete + `importDB`) et tout fichier dont le verdict reste
+ * inconnu (en-tête illisible ou sans version numérique) ; lui seul — une
+ * version lue et hors liste, que le repository rejette de son côté avant de
+ * toucher la base — autorise à court-circuiter l'export (correctif post-lot B).
+ * Ses flux sont couverts ici À LEUR FRONTIÈRE —
  * les méthodes `export`/`import` de la classe repository sont des espions posés sur
  * `IndexedDBDatabaseRepository.prototype` (seule exception admise par le plan pour
  * ce lot : la sémantique dexie-export-import appartient à la campagne Q2, rien
@@ -50,6 +55,16 @@
  * - backup v30/v31 (en-tête lu par `peakImportFile`) : `toast_import_replay_started`
  *   additionnel entre le toast de safety-export et le toast de succès (le rejeu
  *   lui-même démarre au reload, contract du lot A) ;
+ * - backup à version définitivement rejetée (en-tête lu, version hors liste
+ *   supportée, ex. v18) : AUCUN safety-export, aucun téléchargement — mais
+ *   `repository.import` est appelé quand même : le rejet vient du `BaseError`
+ *   contractuel du repository (lot A), non dupliqué dans le hook ;
+ *   `pushError(toast_import_error)`, pas de reload, base intacte ;
+ * - en-tête sans verdict (`peakImportFile` lève sur des bytes illisibles OU
+ *   résout sans version numérique — un fichier non JSON ne lève pas sous jsdom,
+ *   clarinet avale l'erreur de parse et `peakImportFile` rend `{}`) : PAS de
+ *   court-circuit, le safety-export garde l'ordre « export résolu → téléchargé
+ *   → import appelé » — le repository re-peek et pourrait router en destructif ;
  * - import en échec : `pushError(toast_import_error)` (route in-place) ou
  *   `pushError(toast_import_data_loss)` (route rejeu — la base a pu être vidée
  *   avant l'échec ; le message renvoie au safety-export téléchargé et au runbook
@@ -415,6 +430,112 @@ describe('useDbBackup — import à la frontière databaseRepository.import', ()
     },
   );
 
+  it('backup à version définitivement rejetée (v18, en-tête lu hors liste) : AUCUN safety-export, aucun téléchargement — import appelé quand même, le rejet vient du repository', async () => {
+    // Pas d'override d'`import` : le VRAI repository re-peek le fichier et lève
+    // le `BaseError` contractuel du lot A avant toute transaction (le hook ne
+    // duplique pas ce message ; seul `console.error` le propage, le toast reste
+    // „toast_import_error“). Le court-circuit du safety-export est sûr ici : la
+    // base ne sera pas touchée.
+    await seedCollection(makeCollection({ id: 'dbb-v18', name: 'Témoin' }));
+    const consoleError = vi.spyOn(console, 'error').mockImplementation(() => {});
+
+    const file = exportBlob(18);
+    const input = makeFileInput([file]);
+    const { result, store, unmount } = renderDbBackup();
+    result.current.importInputRef.current = input;
+    const clickedAnchors = captureAnchorClicks();
+    const createObjectUrl = vi.spyOn(URL, 'createObjectURL');
+
+    await act(async () => {
+      await result.current.importDatabase(changeEvent(input));
+    });
+
+    expect(exportSpy).not.toHaveBeenCalled();
+    expect(importSpy).toHaveBeenCalledTimes(1);
+    expect(importSpy.mock.calls[0][0]).toBe(file);
+    expect(clickedAnchors).toHaveLength(0);
+    expect(createObjectUrl).not.toHaveBeenCalled();
+    expect(consoleError).toHaveBeenCalledTimes(1);
+    expect(String(consoleError.mock.calls[0][1])).toMatch(
+      /Unsupported database backup version: 18/,
+    );
+    expect(toasts(store.getState())).toEqual([
+      { message: i18n.t('toast_import_error'), type: EventType.ERROR },
+    ]);
+    expect(reloadSpy).not.toHaveBeenCalled();
+    expect(result.current.isBusy).toBe(false);
+    expect(input.value).toBe('');
+    // La base courante est restée intacte (garde du repository, antérieure à
+    // tout écrasement — vérifiée par relecture comme sur le chemin in-place).
+    const read = await getCollectionRepository().getById('dbb-v18');
+    expect(read.ok && read.value?.name).toBe('Témoin');
+
+    unmount();
+  });
+
+  // Verrou de sûreté du correctif : seule une version NUMÉRIQUE lue dans
+  // l'en-tête fonde un verdict. Sans elle — `peakImportFile` lève (bytes UTF-8
+  // invalides) OU résout un parse partiel dépourvu de version (les fichiers non
+  // JSON ne lèvent pas sous jsdom : clarinet avale l'erreur et `peakImportFile`
+  // rend `{}`) — le hook n'a aucun verdict et le repository, qui re-peek le
+  // même fichier, pourrait très bien router l'import sur une voie destructive.
+  // Le safety-export garde donc l'ordre « export résolu → téléchargé → import
+  // appelé » dans les deux sous-cas.
+  it.each([
+    {
+      cas: 'fichier non JSON (peek résout sans version)',
+      file: new File(['ceci n’est pas un export dexie'], 'sans-version.json', {
+        type: 'application/json',
+      }),
+    },
+    {
+      cas: 'bytes UTF-8 invalides (peek lève)',
+      file: new File([new Uint8Array([0xff, 0xfe, 0x00, 0x81])], 'illisible.json'),
+    },
+  ])(
+    'en-tête illisible — $cas : le safety-export précède TOUJOURS l’appel à import',
+    async ({ file }) => {
+      const sequence: string[] = [];
+      exportSpy.mockImplementation(async (progressCallback) => {
+        progressCallback(PROGRESS_PARTIELLE);
+        await Promise.resolve();
+        sequence.push('export-done');
+        return SAFETY_BLOB;
+      });
+      importSpy.mockImplementation(async () => {
+        sequence.push('import-called');
+      });
+      // Le second sous-cas loggue « Unreadable backup header » : silencié sans
+      // assertion de comptage, le premier sous-cas ne logge rien.
+      vi.spyOn(console, 'error').mockImplementation(() => {});
+
+      const input = makeFileInput([file]);
+      const { result, store, unmount } = renderDbBackup();
+      result.current.importInputRef.current = input;
+      const clickedAnchors = captureAnchorClicks();
+
+      await act(async () => {
+        await result.current.importDatabase(changeEvent(input));
+      });
+
+      expect(sequence).toEqual(['export-done', 'import-called']);
+      expect(exportSpy).toHaveBeenCalledTimes(1);
+      expect(importSpy).toHaveBeenCalledTimes(1);
+      expect(importSpy.mock.calls[0][0]).toBe(file);
+      expect(clickedAnchors).toHaveLength(1);
+      expect(clickedAnchors[0].download).toMatch(/^corpusense-backup-\d{4}-\d{2}-\d{2}\.json$/);
+      expect(toasts(store.getState())).toEqual([
+        { message: i18n.t('toast_safety_export_before_import'), type: EventType.INFO },
+        { message: i18n.t('toast_import_success'), type: EventType.INFO },
+      ]);
+      expect(reloadSpy).toHaveBeenCalledTimes(1);
+      expect(result.current.exportProgress).toBeNull();
+      expect(input.value).toBe('');
+
+      unmount();
+    },
+  );
+
   it('échec du safety-export : import JAMAIS appelé, aucun téléchargement, pas de reload, pas de toast succès — pushError „toast_export_error“ seulement', async () => {
     exportSpy.mockRejectedValue(new Error('export refused'));
     const consoleError = vi.spyOn(console, 'error').mockImplementation(() => {});
@@ -609,7 +730,9 @@ describe('useDbBackup — caractérisation S-08 : import sans validation de sch�
     // REGISTRE DE SÉCURITÉ S-08 (docs/securite.md, A08) : « Import de base sans
     // validation de schéma du JSON importé ». Le lot B du plan de récupération a
     // fermé le volet « sauvegarde automatique préalable » de ce correctif : le
-    // safety-export est désormais déclenché avant TOUT import (caractérisé ici).
+    // safety-export est déclenché avant tout import sans verdict de rejet —
+    // un contenu arbitraire n'en fournit jamais (caractérisé ici), le
+    // court-circuit ne vaut que pour une version lue et hors liste.
     // Demeure consigné, sans le légitimer : l'en-tête du fichier n'est LU que pour
     // router la restauration, jamais validé à la couche hook — aucun résumé n'est
     // présenté avant import, et dès que la frontière réserve, le hook annonce le

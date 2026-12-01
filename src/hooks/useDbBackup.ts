@@ -67,35 +67,47 @@ const useDbBackup = () => {
       // contract of lot A). `peakImportFile` only reads the metadata header in
       // 5 KB chunks, never the rows, so this is not a costly double read of the
       // backup (the repository peeks again, cheaply, before dispatching).
-      let route: ImportRoute = 'rejected';
+      // `'unknown'` is not a route: it marks the absence of a verdict — a
+      // header the peek could not read, or that carries no numeric version
+      // (`peakImportFile` resolves partial parses silently, e.g. `{}` for a
+      // non-JSON file). Only a numeric version run through `routeForVersion`
+      // yields a verdict the repository is guaranteed to agree with.
+      let route: ImportRoute | 'unknown' = 'unknown';
       try {
         const metadata = await peakImportFile(file);
         const version = metadata.data?.databaseVersion;
-        route = typeof version === 'number' ? routeForVersion(version) : 'rejected';
+        if (typeof version === 'number') {
+          route = routeForVersion(version);
+        }
       } catch (error) {
-        // Header unreadable: leave the routing verdict to the repository,
-        // which rejects unsupported versions before touching the database.
+        // Header unreadable: the repository re-peeks the same file and may well
+        // route the import onto a destructive path, so no verdict here.
         console.error('Unreadable backup header:', error);
       }
       // Safety export BEFORE any overwrite: it protects both destructive paths
       // (v32+ in-place with `clearTablesBeforeImport`, v30/v31 replay with
       // delete + importDB). If it fails, the import is aborted — never
-      // overwrite without a net.
-      let safetyBlob: Blob;
-      try {
-        safetyBlob = await databaseRepository.export((progress: DbOperationProgress) => {
-          setExportProgress(progress);
-          return true;
-        });
-      } catch (error) {
-        console.error('IndexedDB safety export failed:', error);
-        appDispatch(pushError(t('toast_export_error')));
-        return;
-      } finally {
-        setExportProgress(null);
+      // overwrite without a net. Skipped only on a *confirmed* rejection
+      // (version read from the header, outside the supported lists): the
+      // repository throws before touching the database, so there is nothing
+      // to protect. An unreadable header still exports first.
+      if (route !== 'rejected') {
+        let safetyBlob: Blob;
+        try {
+          safetyBlob = await databaseRepository.export((progress: DbOperationProgress) => {
+            setExportProgress(progress);
+            return true;
+          });
+        } catch (error) {
+          console.error('IndexedDB safety export failed:', error);
+          appDispatch(pushError(t('toast_export_error')));
+          return;
+        } finally {
+          setExportProgress(null);
+        }
+        downloadBlob(safetyBlob, backupFileName());
+        appDispatch(pushInfo(t('toast_safety_export_before_import')));
       }
-      downloadBlob(safetyBlob, backupFileName());
-      appDispatch(pushInfo(t('toast_safety_export_before_import')));
       try {
         await databaseRepository.import(file, (progress: DbOperationProgress) => {
           setImportProgress(progress);
