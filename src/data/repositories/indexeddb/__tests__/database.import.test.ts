@@ -7,6 +7,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import {
   IN_PLACE_VERSIONS,
   IndexedDBDatabaseRepository,
+  OBSERVABLE_STORES,
   REPLAY_VERSIONS,
   routeForVersion,
 } from '../database';
@@ -187,7 +188,13 @@ describe('IndexedDBDatabaseRepository.importReplay', () => {
 
     expect(openWhenImportStarted).toBe(false);
     expect(databaseExistedWhenImportStarted).toBe(false);
-    expect(importDBMock).toHaveBeenCalledWith(file, { progressCallback: noProgress });
+    // Amended plan decision 5 (lot C finding): the replay path must skip the
+    // dexie-observable stores, whose file rows collide on `++rev` keys with the
+    // rows the addon itself journals while importing.
+    expect(importDBMock).toHaveBeenCalledWith(file, {
+      progressCallback: noProgress,
+      skipTables: OBSERVABLE_STORES,
+    });
   });
 
   it('propagates an importDB failure raised after the delete, without reopening', async () => {
