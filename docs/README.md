@@ -16,16 +16,17 @@ Règle : rien de technique ou d'interne dans `public/doc/` (c'est un répertoire
 
 ## Les documents
 
-| Document                                                 | Rôle                                                                                                                                 |
-| -------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------ |
-| [architecture.md](./architecture.md)                     | **Spécification de référence** : stack, couches, flux de données, modèle de données, routage, configuration, build.                  |
-| [statuts.md](./statuts.md)                               | **Loi de statut** : alphabets worker/tâche/`cs_jobs`, invariants, transitions, flows d'interruption et de relaunch.                  |
-| [developpement.md](./developpement.md)                   | Guide pratique : démarrage, commandes de vérification, conventions, guides d'extension, pièges.                                      |
-| [DECISIONS.md](./DECISIONS.md)                           | Journal des décisions d'architecture (ADR) — le « pourquoi », avec déclencheurs de réouverture.                                      |
-| [securite.md](./securite.md)                             | Registre de sécurité vivant (menaces assumées, points ouverts vérifiés, priorités).                                                  |
-| [roadmap.md](./roadmap.md)                               | Avancement et travail restant : R1, R6 et R7 livrés ; R2, R4–R5 ouverts ; qualité/outillage Q1–Q12.                                  |
-| [audit-tests-2026-11-19.md](./audit-tests-2026-11-19.md) | Audit de la suite de tests (constats TA-\*, matrice de couverture, plan priorisé) — référence tant que ses constats restent ouverts. |
-| [foundation/FOUNDATION.md](../foundation/FOUNDATION.md)  | Point d'entrée des fondations destinées à un nouveau projet ; les constats sur CorpuSense sont historiques.                          |
+| Document                                                           | Rôle                                                                                                                                   |
+| ------------------------------------------------------------------ | -------------------------------------------------------------------------------------------------------------------------------------- |
+| [architecture.md](./architecture.md)                               | **Spécification de référence** : stack, couches, flux de données, modèle de données, routage, configuration, build.                    |
+| [statuts.md](./statuts.md)                                         | **Loi de statut** : alphabets worker/tâche/`cs_jobs`, invariants, transitions, flows d'interruption et de relaunch.                    |
+| [developpement.md](./developpement.md)                             | Guide pratique : démarrage, commandes de vérification, conventions, guides d'extension, pièges.                                        |
+| [runbook-recuperation-backup.md](./runbook-recuperation-backup.md) | Procédure d'urgence : récupérer un backup d'une ancienne version (safety-export, rejeu des migrations, récupération manuelle — D-015). |
+| [DECISIONS.md](./DECISIONS.md)                                     | Journal des décisions d'architecture (ADR) — le « pourquoi », avec déclencheurs de réouverture.                                        |
+| [securite.md](./securite.md)                                       | Registre de sécurité vivant (menaces assumées, points ouverts vérifiés, priorités).                                                    |
+| [roadmap.md](./roadmap.md)                                         | Avancement et travail restant : R1, R6 et R7 livrés ; R2, R4–R5 ouverts ; qualité/outillage Q1–Q12.                                    |
+| [audit-tests-2026-11-19.md](./audit-tests-2026-11-19.md)           | Audit de la suite de tests (constats TA-\*, matrice de couverture, plan priorisé) — référence tant que ses constats restent ouverts.   |
+| [foundation/FOUNDATION.md](../foundation/FOUNDATION.md)            | Point d'entrée des fondations destinées à un nouveau projet ; les constats sur CorpuSense sont historiques.                            |
 
 ## Historique de la documentation
 
