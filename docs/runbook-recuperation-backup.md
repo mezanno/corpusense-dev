@@ -51,4 +51,4 @@ _Procédure d'urgence pour restaurer (ou réparer après échec) un backup Dexie
 
 ---
 
-_Références : mécanisme complet dans [architecture.md §7](./architecture.md#7-modèle-de-données) ; plan d'origine et décisions dans [plan-recuperation-backups-indexeddb.md](./plan-recuperation-backups-indexeddb.md)._
+_Références : mécanisme complet dans [architecture.md §7](./architecture.md#7-modèle-de-données) ; décisions dans [DECISIONS.md](./DECISIONS.md) (D-015 — le plan d'origine a été consolidé puis supprimé, l'historique Git le conserve)._

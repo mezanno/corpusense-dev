@@ -104,7 +104,7 @@ export class IndexedDBDatabaseRepository {
    * propagated as is, without any attempt at recovery.
    *
    * The dexie-observable stores carried by the file are skipped (`skipTables`,
-   * amending plan decision 5 after the lot C finding, 2026-12-01): the addon
+   * amendment recorded in D-015 after the round-trip test finding, 2026-12-01): the addon
    * hooks `creating` globally and logs every row `importDB` writes into the
    * fresh `_changes` with auto-incremented revisions `++rev` 1..N — a coherent
    * history for the new database lineage, while the `_changes` rows of the file

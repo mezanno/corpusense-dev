@@ -21,8 +21,8 @@ import {
 import { createTestDb } from './testDb';
 
 /**
- * Lot C du plan `docs/plan-recuperation-backups-indexeddb.md` : preuve par le
- * test que le rejeu d'un backup v30/v31 (close du singleton → delete → `importDB`
+ * Preuve exécutable du rejeu institué par D-015 (`docs/DECISIONS.md`) : le rejeu
+ * d'un backup v30/v31 (close du singleton → delete → `importDB`
  * → réouverture) exécute bien la chaîne de migrations de `db.ts` jusqu'à la
  * version courante, convertit données et timestamps, répare les lignes binaires
  * différées — et bloque à la version source quand une upgrade refuse une valeur.
@@ -32,8 +32,8 @@ import { createTestDb } from './testDb';
  * nettoie (flush + close + delete + marqueurs localStorage) pour ne rien laisser
  * derrière lui.
  *
- * Ce fichier a fait tomber le rejeu dans le piège consigné à l'amendement de la
- * décision 5 du plan (finding d'origine, commit 841601d9) : tout backup authentique
+ * Ce fichier a fait tomber le rejeu dans le piège consigné à l'amendement
+ * dexie-observable de D-015 (finding d'origine, commit 841601d9) : tout backup authentique
  * porte les lignes `_changes` de dexie-observable, et l'addon — patch global sur
  * Dexie — journalise via son hook `creating` chaque ligne écrite par `importDB`
  * dans sa base temporaire, avec les révisions `++rev` 1..N. Quand la boucle
@@ -50,7 +50,7 @@ const repository = new IndexedDBDatabaseRepository();
 
 /**
  * Version cible de la chaîne : la plus haute block `db.version()` déclarée dans
- * `db.ts` (34 au moment du plan). `Dexie#verno` vaut le max des versions
+ * `db.ts` (34 au moment de la rédaction). `Dexie#verno` vaut le max des versions
  * déclarées dès le chargement du module, avant toute ouverture ; on ne durcit
  * donc pas un 34 magic-number dans les assertions.
  */
@@ -141,7 +141,7 @@ async function expectLegacyRowsUntouched(
   expect(blobRow?.blob).toBeDefined();
 }
 
-describe('end-to-end replay of v30/v31 backups (lot C)', () => {
+describe('end-to-end replay of v30/v31 backups', () => {
   beforeEach(async () => {
     localStorage.removeItem(DEFERRED_STORAGE_KEY);
     await flushPendingIdbTransactions();
@@ -151,7 +151,7 @@ describe('end-to-end replay of v30/v31 backups (lot C)', () => {
   afterEach(async () => {
     // Le rejeu ouvre plusieurs connexions ; la course dexie-observable
     // (`deleteOldChanges`) est vidée avant close+delete, comme dans
-    // `database.import.test.ts` (lot A).
+    // `database.import.test.ts`.
     await flushPendingIdbTransactions();
     db.close();
     await Dexie.delete('mezanno');
@@ -168,7 +168,7 @@ describe('end-to-end replay of v30/v31 backups (lot C)', () => {
       const backup = await makeBackupBlob(version);
 
       // La base « courante » de l'utilisateur, avec une ligne témoin que le
-      // rejeu doit effacer (chemin destructif assumé, protégé côté hook — lot B).
+      // rejeu doit effacer (chemin destructif assumé, protégé par le safety-export côté hook).
       await createTestDb();
       await db.tags.add({
         id: 'stale-current',
@@ -367,7 +367,7 @@ describe('end-to-end replay of v30/v31 backups (lot C)', () => {
     expect(db.isOpen()).toBe(false);
 
     // La base reste bloquée À SA VERSION SOURCE, données revenues telles que
-    // parties : c'est l'état que le runbook (lot D) documente — delete via
+    // parties : c'est l'état que le runbook documente — delete via
     // devtools puis réimport du safety-export.
     const probe = await openLegacyDatabase(30);
     expect(probe.verno).toBe(30);

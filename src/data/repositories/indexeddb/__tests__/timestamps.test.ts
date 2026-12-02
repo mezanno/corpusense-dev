@@ -400,7 +400,7 @@ describe('IndexedDB timestamps', () => {
   });
 
   it('rejects unsupported backups before clearing the database', async () => {
-    // v31 is recoverable by replay since lot A; the flattened pre-v30 era stays rejected.
+    // v31 is recoverable by replay (D-015); the flattened pre-v30 era stays rejected.
     const legacy = await seedLegacyDatabase(18);
     const backup = await exportDB(legacy);
     legacy.close();

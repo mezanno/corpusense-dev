@@ -188,7 +188,7 @@ describe('IndexedDBDatabaseRepository.importReplay', () => {
 
     expect(openWhenImportStarted).toBe(false);
     expect(databaseExistedWhenImportStarted).toBe(false);
-    // Amended plan decision 5 (lot C finding): the replay path must skip the
+    // Amended replay rule (D-015, round-trip test finding): the replay path must skip the
     // dexie-observable stores, whose file rows collide on `++rev` keys with the
     // rows the addon itself journals while importing.
     expect(importDBMock).toHaveBeenCalledWith(file, {

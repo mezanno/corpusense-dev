@@ -64,7 +64,7 @@ const useDbBackup = () => {
     try {
       // Route the file exactly like `databaseRepository.import` will, from the
       // schema version its header carries (`REPLAY_VERSIONS`/`IN_PLACE_VERSIONS`
-      // contract of lot A). `peakImportFile` only reads the metadata header in
+      // contract of D-015). `peakImportFile` only reads the metadata header in
       // 5 KB chunks, never the rows, so this is not a costly double read of the
       // backup (the repository peeks again, cheaply, before dispatching).
       // `'unknown'` is not a route: it marks the absence of a verdict — a
@@ -127,7 +127,7 @@ const useDbBackup = () => {
       }
       if (route === 'replay') {
         // The replay itself runs at next startup: this reload is what triggers
-        // the versionchange upgrade chain of db.ts (lot A contract).
+        // the versionchange upgrade chain of db.ts (repository contract, D-015).
         appDispatch(pushInfo(t('toast_import_replay_started')));
       }
       appDispatch(pushInfo(t('toast_import_success')));

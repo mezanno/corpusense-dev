@@ -1,21 +1,21 @@
 /**
  * Lot 19 — useDbBackup (cf. docs/roadmap.md, Q11) — séquence de safety-export
- * du lot B du plan de récupération des backups (docs/plan-recuperation-backups-indexeddb.md).
+ * instituée par la récupération des backups IndexedDB (D-015, docs/DECISIONS.md).
  *
  * Le hook fait trois choses : relayer la sauvegarde/restauration de la base à
  * `databaseRepository.export`/`.import`, tenir l'état d'avancement (`isBusy`,
- * `exportProgress`, `importProgress`) pendant l'opération, et — depuis le lot B —
+ * `exportProgress`, `importProgress`) pendant l'opération, et — depuis D-015 —
  * précéder d'un safety-export automatique tout import que le hook n'a pas
  * définitivement rejeté à la lecture d'en-tête : avant d'appeler
  * `repository.import`, le hook lit l'en-tête du fichier (`peakImportFile` +
- * `routeForVersion`, contrat du lot A), exporte la base courante via la frontière
+ * `routeForVersion`, contrat du repository — D-015), exporte la base courante via la frontière
  * `repository.export`, télécharge le blob sous `corpusense-backup-<date>.json` et
  * pousse `toast_safety_export_before_import`. Cet ordre protège les deux chemins
  * destructifs du repository (in-place v32+ avec `clearTablesBeforeImport`, rejeu
  * v30/v31 avec delete + `importDB`) et tout fichier dont le verdict reste
  * inconnu (en-tête illisible ou sans version numérique) ; lui seul — une
  * version lue et hors liste, que le repository rejette de son côté avant de
- * toucher la base — autorise à court-circuiter l'export (correctif post-lot B).
+ * toucher la base — autorise à court-circuiter l'export (correctif « rejet confirmé » de D-015).
  * Ses flux sont couverts ici À LEUR FRONTIÈRE —
  * les méthodes `export`/`import` de la classe repository sont des espions posés sur
  * `IndexedDBDatabaseRepository.prototype` (seule exception admise par le plan pour
@@ -54,11 +54,11 @@
  *   reload, pas de toast succès — `pushError(toast_export_error)` seulement ;
  * - backup v30/v31 (en-tête lu par `peakImportFile`) : `toast_import_replay_started`
  *   additionnel entre le toast de safety-export et le toast de succès (le rejeu
- *   lui-même démarre au reload, contract du lot A) ;
+ *   lui-même démarre au reload — contrat du repository) ;
  * - backup à version définitivement rejetée (en-tête lu, version hors liste
  *   supportée, ex. v18) : AUCUN safety-export, aucun téléchargement — mais
  *   `repository.import` est appelé quand même : le rejet vient du `BaseError`
- *   contractuel du repository (lot A), non dupliqué dans le hook ;
+ *   contractuel du repository (D-015), non dupliqué dans le hook ;
  *   `pushError(toast_import_error)`, pas de reload, base intacte ;
  * - en-tête sans verdict (`peakImportFile` lève sur des bytes illisibles OU
  *   résout sans version numérique — un fichier non JSON ne lève pas sous jsdom,
@@ -68,15 +68,15 @@
  * - import en échec : `pushError(toast_import_error)` (route in-place) ou
  *   `pushError(toast_import_data_loss)` (route rejeu — la base a pu être vidée
  *   avant l'échec ; le message renvoie au safety-export téléchargé et au runbook
- *   `docs/runbook-recuperation-backup.md`, rédigé par le lot D), AUCUN reload (le
- *   plan l'exige explicitement), input réinitialisé quand même (il est dans le
+ *   `docs/runbook-recuperation-backup.md`), AUCUN reload (le contrat
+ *   de récupération l'exige explicitement), input réinitialisé quand même (il est dans le
  *   `finally` : caractérisé tel quel), base intacte sur le chemin in-place —
  *   vérifiée par relecture via le VRAI repository collections ;
  * - `triggerImportPicker` : clique l'input référencé ; `current` nul →
  *   no-op silencieux (`?.`).
  *
- * Caractérisation S-08 (docs/securite.md) — branche « backup préalable » DU
- * plan de récupération : le lot B équipe ce chemin du safety-export systématique
+ * Caractérisation S-08 (docs/securite.md) — branche « backup préalable » de la
+ * récupération (D-015) : ce chemin est équipé du safety-export systématique
  * que S-08 réclamait. Demeure consigné SANS LÉGITIMER : à la couche hook, le
  * contenu du fichier n'est toujours pas VALIDÉ (l'en-tête n'est lu que pour
  * router, jamais pour rejeter ici), aucun résumé n'est présenté avant import —
@@ -106,7 +106,7 @@
  * - lecture d'en-tête par `peakImportFile` : FileReader + `blob.slice` réels sous
  *   jsdom — les scénarios qui comptent sur la version lue utilisent de VRAIS blobs
  *   `DexieExportJsonStructure` (fabrique `exportBlob` ci-dessous, même exemple que
- *   le lot A dans `database.import.test.ts`) ; le placeholder
+ *   dans `database.import.test.ts`) ; le placeholder
  *   `'{"dexie-export-import-version":4}'` n'est pas un export valide et n'est gardé
  *   là où le fichier est justement arbitraire (S-08).
  *
@@ -208,7 +208,7 @@ function toasts(state: RootState): Event[] {
 
 /**
  * Fichier d'export au vrai format `DexieExportJsonStructure` : `peakImportFile` y lit
- * `data.databaseVersion` (même exemple que le lot A,
+ * `data.databaseVersion` (même exemple que
  * `src/data/repositories/indexeddb/__tests__/database.import.test.ts`, adapté en `File`
  * pour la sélection simulée de l'input).
  */
@@ -432,7 +432,7 @@ describe('useDbBackup — import à la frontière databaseRepository.import', ()
 
   it('backup à version définitivement rejetée (v18, en-tête lu hors liste) : AUCUN safety-export, aucun téléchargement — import appelé quand même, le rejet vient du repository', async () => {
     // Pas d'override d'`import` : le VRAI repository re-peek le fichier et lève
-    // le `BaseError` contractuel du lot A avant toute transaction (le hook ne
+    // le `BaseError` contractuel (D-015) du repository avant toute transaction (le hook ne
     // duplique pas ce message ; seul `console.error` le propage, le toast reste
     // „toast_import_error“). Le court-circuit du safety-export est sûr ici : la
     // base ne sera pas touchée.
@@ -728,7 +728,7 @@ describe('useDbBackup — import à la frontière databaseRepository.import', ()
 describe('useDbBackup — caractérisation S-08 : import sans validation de schéma à la couche hook', () => {
   it('contenu arbitraire accepté par la frontière : transmis PAR IDENTITÉ, résumé jamais présenté, mais safety-export préalable désormais systématique', async () => {
     // REGISTRE DE SÉCURITÉ S-08 (docs/securite.md, A08) : « Import de base sans
-    // validation de schéma du JSON importé ». Le lot B du plan de récupération a
+    // validation de schéma du JSON importé ». La récupération des backups (D-015) a
     // fermé le volet « sauvegarde automatique préalable » de ce correctif : le
     // safety-export est déclenché avant tout import sans verdict de rejet —
     // un contenu arbitraire n'en fournit jamais (caractérisé ici), le
