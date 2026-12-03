@@ -29,7 +29,26 @@ async function bootstrap() {
 
 void bootstrap().catch((error: unknown) => {
   console.error('Unable to initialize the application:', error);
+  const fallbackMessage = 'Impossible d’initialiser l’application. Consultez la console.';
+  const isMissingDirectoryHandle =
+    error instanceof ReferenceError && error.message.includes('FileSystemDirectoryHandle');
+  const message =
+    i18n.isInitialized && i18n.exists('error_app_initialization')
+      ? i18n.t('error_app_initialization')
+      : fallbackMessage;
+  const explanationFallback =
+    'Cette erreur peut survenir lorsque l’application est ouverte en HTTP : l’API File System Access nécessite un contexte sécurisé. Ouvrez l’application en HTTPS (ou sur localhost).';
+  const explanation =
+    isMissingDirectoryHandle && i18n.isInitialized && i18n.exists('error_missing_directory_handle')
+      ? i18n.t('error_missing_directory_handle')
+      : isMissingDirectoryHandle
+        ? explanationFallback
+        : undefined;
+
   root.render(
-    <div role='alert'>Impossible d’initialiser l’application. Consultez la console.</div>,
+    <div role='alert'>
+      <p>{message}</p>
+      {explanation !== undefined && <p>{explanation}</p>}
+    </div>,
   );
 });

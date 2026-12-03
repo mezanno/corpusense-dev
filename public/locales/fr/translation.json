@@ -266,6 +266,8 @@
   "info_no_manifest": "Aucun document ouvert",
   "error_loading_documentation": "Impossible de charger la page de documentation.",
   "error_loading_documentation_index": "Impossible de charger le sommaire de la documentation.",
+  "error_app_initialization": "Impossible d’initialiser l’application. Consultez la console.",
+  "error_missing_directory_handle": "Cette erreur peut survenir lorsque l’application est ouverte en HTTP : l’API File System Access nécessite un contexte sécurisé. Ouvrez l’application en HTTPS (ou sur localhost).",
   "doc_table_of_contents": "Sommaire",
   "info_number_of_collections": "Vous avez {{number}} collection(s)",
   "info_number_of_items": "{{number}} élément(s)",

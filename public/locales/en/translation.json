@@ -266,6 +266,8 @@
   "info_no_manifest": "No document open",
   "error_loading_documentation": "Unable to load the documentation page.",
   "error_loading_documentation_index": "Unable to load the documentation index.",
+  "error_app_initialization": "Unable to initialize the application. Check the console for details.",
+  "error_missing_directory_handle": "This error can occur when the application is opened over HTTP: the File System Access API requires a secure context. Open the application over HTTPS (or on localhost).",
   "doc_table_of_contents": "Contents",
   "info_number_of_collections": "You have {{number}} collection(s)",
   "info_number_of_items": "{{number}} item(s)",
