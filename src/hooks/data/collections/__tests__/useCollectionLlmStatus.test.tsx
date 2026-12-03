@@ -176,7 +176,7 @@ import {
 import { initializePluginRegistries } from '@/state/sagas/plugins/registry';
 import { RootState } from '@/state/store';
 import { act, waitFor } from '@testing-library/react';
-import { beforeAll, describe, expect, it } from 'vitest';
+import { beforeAll, describe, expect, it, vi } from 'vitest';
 import useCollectionLlmStatus from '../useCollectionLlmStatus';
 
 resetTestDbBeforeEach();
@@ -361,16 +361,27 @@ describe('useCollectionLlmStatus — coquille liveQuery (contrat commun)', () =>
 describe('useCollectionLlmStatus — surface getResultData (requalification)', () => {
   it('délégation au plugin réel : les resultats de l ouvrier le plus recent traversent seuls l extraction', async () => {
     await seedCollection(makeCollection({ id: 'collection-shell-31-data', name: 'Data' }));
-    const mistralWorker = await seedWorker(
-      'worker-31-mistral',
-      'collection-shell-31-data',
-      'mistral',
-    );
-    const openaiWorker = await seedWorker('worker-31-openai', 'collection-shell-31-data', 'openai');
-    // Ordre déterministe, par le VRAI repository (`patch` admet createdAt) : la
-    // sélection `workers[0]` (caractérisation 7) doit tomber sur openai.
-    await getWorkerRepository().patch(mistralWorker.id, { createdAt: '2020-01-01T00:00:00.000Z' });
-    await getWorkerRepository().patch(openaiWorker.id, { createdAt: '2021-01-01T00:00:00.000Z' });
+    // D-014 rend `createdAt` immuable lors d'un patch. Figer uniquement Date à
+    // deux instants distincts pendant les créations pose donc l'ordre au point
+    // d'écriture réel, sans contourner le hook ni dépendre de la résolution
+    // milliseconde de l'horloge système.
+    const workers = await (async () => {
+      vi.useFakeTimers({ toFake: ['Date'] });
+      try {
+        vi.setSystemTime(new Date('2020-01-01T00:00:00.000Z'));
+        const mistral = await seedWorker(
+          'worker-31-mistral',
+          'collection-shell-31-data',
+          'mistral',
+        );
+        vi.setSystemTime(new Date('2021-01-01T00:00:00.000Z'));
+        const openai = await seedWorker('worker-31-openai', 'collection-shell-31-data', 'openai');
+        return { mistral, openai };
+      } finally {
+        vi.useRealTimers();
+      }
+    })();
+    const { mistral: mistralWorker, openai: openaiWorker } = workers;
     await seedResult(mistralWorker, 1, '{"src":"mistral"}');
     await seedResult(openaiWorker, 1, '{"src":"openai"}');
 
