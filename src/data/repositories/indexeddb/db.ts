@@ -16,7 +16,6 @@ import { TaskStatus, Worker, WorkerStatus } from '@/data/models/worker/worker';
 import { workerStatusOf } from '@/data/models/worker/workerStatusLaw';
 import { BaseError } from '@/utils/BaseError';
 import Dexie, { type EntityTable } from 'dexie';
-import 'dexie-observable';
 import {
   installTimestampHooks,
   markMigration,
@@ -202,6 +201,14 @@ db.version(32)
 
 db.version(33).stores({}).upgrade(migrateTimestamps);
 db.version(34).stores({}).upgrade(migrateStrictTimestamps);
+// Remove obsolete dexie-observable bookkeeping. Dexie's schema upgrade also
+// removes unexpected stores; declared application stores (including typesList) remain.
+db.version(35).stores({
+  _changes: null,
+  _syncNodes: null,
+  _intercomm: null,
+  _uncommittedChanges: null,
+});
 
 installTimestampHooks(db);
 

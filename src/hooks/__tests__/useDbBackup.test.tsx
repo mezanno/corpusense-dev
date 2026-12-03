@@ -120,7 +120,10 @@
  * la vidange par relance réelle en base est centralisée dans le harnais depuis le lot 41.
  */
 import { Event, EventType } from '@/data/models/event';
+import v30 from '@/data/repositories/indexeddb/__tests__/fixtures/observable/v30.json?raw';
+import v34 from '@/data/repositories/indexeddb/__tests__/fixtures/observable/v34.json?raw';
 import { IndexedDBDatabaseRepository } from '@/data/repositories/indexeddb/database';
+import { db } from '@/data/repositories/indexeddb/db';
 import { getCollectionRepository } from '@/data/repositories/indexeddb/dbFactory';
 import {
   makeCollection,
@@ -358,6 +361,66 @@ describe('useDbBackup — export à la frontière databaseRepository.export', ()
 /* ------------------------------------------------------------------ */
 
 describe('useDbBackup — import à la frontière databaseRepository.import', () => {
+  it.each([
+    [30, v30],
+    [34, v34],
+  ] as const)(
+    'safety-export réel avant restauration v%i, récupérable après écrasement',
+    async (version, fixture) => {
+      exportSpy.mockRestore();
+      importSpy.mockRestore();
+      const realImport = IndexedDBDatabaseRepository.prototype.import;
+      const sequence: string[] = [];
+      const actualImport = vi
+        .spyOn(IndexedDBDatabaseRepository.prototype, 'import')
+        .mockImplementation(function (this: IndexedDBDatabaseRepository, file, progress) {
+          sequence.push('import');
+          return realImport.call(this, file, progress);
+        });
+      let downloaded: Blob | undefined;
+      vi.spyOn(URL, 'createObjectURL').mockImplementation((blob) => {
+        if (!(blob instanceof Blob)) throw new Error('Expected backup Blob');
+        downloaded = blob;
+        return 'blob:safety-test';
+      });
+      vi.spyOn(URL, 'revokeObjectURL').mockImplementation(() => {});
+      const anchors: HTMLAnchorElement[] = [];
+      vi.spyOn(HTMLElement.prototype, 'click').mockImplementation(function (this: HTMLElement) {
+        if (this instanceof HTMLAnchorElement) {
+          anchors.push(this);
+          sequence.push('download');
+        }
+      });
+      await seedCollection(makeCollection({ id: 'safety-original', name: 'Avant import' }));
+      const input = makeFileInput([new File([fixture], 'historic.json')]);
+      const { result, store, unmount } = renderDbBackup();
+      result.current.importInputRef.current = input;
+
+      await act(async () => {
+        await result.current.importDatabase(changeEvent(input));
+      });
+
+      expect(sequence).toEqual(['download', 'import']);
+      expect(actualImport).toHaveBeenCalledTimes(1);
+      expect(anchors[0].download).toMatch(/^corpusense-backup-\d{4}-\d{2}-\d{2}\.json$/);
+      expect(downloaded).toBeDefined();
+      expect(reloadSpy).toHaveBeenCalledTimes(1);
+      expect(toasts(store.getState()).at(-1)).toEqual({
+        message: i18n.t('toast_import_success'),
+        type: EventType.INFO,
+      });
+      if (version === 30) await db.open();
+      expect(await db.collections.get('safety-original')).toBeUndefined();
+      expect(await db.collections.get('content-fixture')).toBeDefined();
+
+      if (!downloaded) throw new Error('Safety export was not downloaded');
+      await realImport.call(new IndexedDBDatabaseRepository(), downloaded, () => true);
+      expect(await db.collections.get('safety-original')).toMatchObject({ name: 'Avant import' });
+      expect(await db.collections.get('content-fixture')).toBeUndefined();
+      unmount();
+    },
+  );
+
   it('aucun fichier sélectionné : retour anticipé — repository non appelé (safety-export compris), pas de toast, pas de reload, input NON réinitialisé (caractérisation : le finally n’est pas atteint)', async () => {
     const input = makeFileInput([]);
     const { result, store, unmount } = renderDbBackup();

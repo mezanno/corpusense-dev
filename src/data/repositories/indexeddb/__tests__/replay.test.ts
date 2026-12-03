@@ -32,27 +32,18 @@ import { createTestDb } from './testDb';
  * nettoie (flush + close + delete + marqueurs localStorage) pour ne rien laisser
  * derrière lui.
  *
- * Ce fichier a fait tomber le rejeu dans le piège consigné à l'amendement
- * dexie-observable de D-015 (finding d'origine, commit 841601d9) : tout backup authentique
- * porte les lignes `_changes` de dexie-observable, et l'addon — patch global sur
- * Dexie — journalise via son hook `creating` chaque ligne écrite par `importDB`
- * dans sa base temporaire, avec les révisions `++rev` 1..N. Quand la boucle
- * d'import atteint ensuite les lignes `_changes` du fichier (mêmes clés
- * explicites), tout collisionne en `BulkError: ConstraintError` et la base est
- * laissée vidée à la version source. C'est ce que prouve ce fichier, joués contre
- * le chemin de production complet (`repository.import` → `importReplay` avec
- * `skipTables`) : un backup v30/v31 authentique, produit par `exportDB` d'une
- * instance séparée, revient à sa version source après import, puis monte à la
- * version courante par les vraies upgrades de `db.ts` à la réouverture.
+ * Le finding historique de D-015 (commit 841601d9) concernait les collisions
+ * de journal avec l'addon alors actif. Ici les seeds reproduisent les schémas
+ * et données historiques sans addon ; les captures produites avec l'addon sont
+ * testées séparément dans `observableBackups.test.ts`.
  */
 
 const repository = new IndexedDBDatabaseRepository();
 
 /**
- * Version cible de la chaîne : la plus haute block `db.version()` déclarée dans
- * `db.ts` (34 au moment de la rédaction). `Dexie#verno` vaut le max des versions
- * déclarées dès le chargement du module, avant toute ouverture ; on ne durcit
- * donc pas un 34 magic-number dans les assertions.
+ * Version cible de la chaîne : le plus haut bloc `db.version()` déclaré dans
+ * `db.ts`. `Dexie#verno` vaut le max des versions déclarées dès le chargement
+ * du module, avant toute ouverture ; aucune version cible n'est figée ici.
  */
 const CURRENT_VERSION = db.verno;
 
@@ -73,9 +64,8 @@ function withinWindow(value: unknown, before: string, after: string): void {
 }
 
 /**
- * Fabrique un backup authentique « venu de l'époque v30/v31 » : instance seed
- * séparée, lignes caractéristiques, `exportDB`, puis tout est effacé — comme
- * dans la vraie vie, le fichier vient d'ailleurs que la base courante.
+ * Fabrique un backup synthétique au schéma v30/v31 : instance seed séparée,
+ * lignes caractéristiques et `exportDB`, sans charger l'ancien addon.
  */
 async function makeBackupBlob(
   version: ReplaySourceVersion,
@@ -149,16 +139,14 @@ describe('end-to-end replay of v30/v31 backups', () => {
   });
 
   afterEach(async () => {
-    // Le rejeu ouvre plusieurs connexions ; la course dexie-observable
-    // (`deleteOldChanges`) est vidée avant close+delete, comme dans
-    // `database.import.test.ts`.
+    // Vidanger les transactions avant de fermer et supprimer la base de test.
     await flushPendingIdbTransactions();
     db.close();
     await Dexie.delete('mezanno');
     localStorage.removeItem(DEFERRED_STORAGE_KEY);
   });
 
-  it('tracks the current schema version through db.verno, not a hardcoded 34', () => {
+  it('tracks the current schema version through db.verno', () => {
     expect(CURRENT_VERSION).toBeGreaterThan(Math.max(...SOURCE_VERSIONS));
   });
 
@@ -190,8 +178,8 @@ describe('end-to-end replay of v30/v31 backups', () => {
       probe.close();
 
       // Étape « reload » : la réouverture de l'instance applicative déclenche
-      // le vrai `versionchange` et la chaîne d'upgrades 30→31→32→33→34 (ou
-      // 31→32→33→34) de db.ts.
+      // le vrai `versionchange` et la chaîne d'upgrades depuis v30/v31 jusqu'à
+      // la version courante de db.ts.
       const before = new Date().toISOString();
       await db.open();
       const after = new Date().toISOString();

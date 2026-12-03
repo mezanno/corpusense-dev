@@ -4,7 +4,7 @@ import { v4 as uuid } from 'uuid';
 
 export { normalizeHistoricalDates } from '@/data/utils/historicalDates';
 
-// Only application stores: dexie-observable maintains its own internal stores.
+// Only application stores: historical dexie-observable stores are not application data.
 export const timestampedStores = [
   'collections',
   'collectionContents',

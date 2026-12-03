@@ -2,13 +2,30 @@
 
 _Procédure d'urgence pour restaurer (ou réparer après échec) un backup Dexie de l'application CorpuSense, y compris un fichier produit par une ancienne version du schéma. Aucune connaissance du code n'est requise._
 
+> Cette procédure décrit le schéma v35 et ne suppose pas que cette version ait
+> déjà été déployée. Vérifier la version de l'application avant de l'appliquer.
+
+## Ouverture bloquée après une mise à jour
+
+Si l'application semble attendre indéfiniment à l'ouverture après une mise à jour,
+une autre page peut maintenir la base ouverte. Fermer **tous les onglets et toutes
+les fenêtres de CorpuSense sur la même origine**, puis ouvrir uniquement la nouvelle
+version. Ne pas supprimer la base pour débloquer cette opération. Si cela ne suffit
+pas, demander de l'aide avant toute manipulation des données. Aucun avertissement
+spécifique n'est actuellement affiché dans l'interface.
+
+Après une montée en v35, **ne pas rouvrir l'ancien build ni revenir à cette version
+sur la même base** : un ancien client peut recréer les stores techniques supprimés.
+Le retour arrière et la restauration automatique ne sont pas garantis. Garder les
+sauvegardes existantes ; voir la matrice et les limites ci-dessous.
+
 ## 1. Ce qu'il faut savoir avant de toucher à quoi que ce soit
 
 - La base de données de l'application s'appelle **`mezanno`** (IndexedDB du navigateur). Elle s'exporte et s'importe en JSON depuis l'onglet **Configuration**, carte **« Sauvegarde / Restauration »**, boutons _Exporter la base de données_ et _Importer la base de données (export de sécurité préalable)_.
 - **Avant tout import susceptible d'écraser la base**, l'application télécharge automatiquement un **safety-export** : le fichier `corpusense-backup-<AAAA-MM-JJ>.json` contenant la base courante _avant_ l'opération. C'est le filet de sécurité de toute la procédure : **repérez ce fichier dans vos téléchargements et gardez-le sous la main avant d'aller plus loin.** (Exception : un fichier à version définitivement rejetée ne touche jamais la base et ne déclenche donc aucun safety-export.)
 - Selon la version de schéma que porte le fichier importé, trois chemins :
-  - **v32, v33 ou version courante (34)** → import **in-place** dans la base ouverte ;
-  - **v30 ou v31** → **rejeu** : la base est effacée puis recréée à la version du fichier, et c'est le rechargement de la page qui exécute la chaîne de migrations (`v30→31→32→33→34`) ;
+  - **v32, v33, v34 ou version courante (v35)** → import **in-place** dans la base ouverte ;
+  - **v30 ou v31** → **rejeu** : la base est effacée puis recréée à la version du fichier, et c'est le rechargement de la page qui exécute la chaîne de migrations jusqu'à v35 ;
   - **toute autre version (notamment pre-v30)** → **rejet** pur et simple, sans toucher à la base.
 
 ## 2. Déroulé normal, pas à pas
@@ -25,7 +42,7 @@ _Procédure d'urgence pour restaurer (ou réparer après échec) un backup Dexie
 | ----------------------------------------------------------------------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | Version définitivement rejetée (pre-v30, ou hors liste)                                                     | _intacte_, aucune écriture ; **aucun safety-export téléchargé** (inutile, rien n'a été touché)                                                                   | rien à réparer ; le message d'erreur dans la console (F12) cite les versions récupérables (v30/v31 par rejeu ; v32+ in-place) — le toast, lui, reste générique |
 | Échec du safety-export préalable                                                                            | _intacte_ ; l'import est annulé avant toute écriture                                                                                                             | réessayer l'import ; si l'export échoue en boucle, libérer de l'espace disque / redémarrer le navigateur                                                       |
-| Échec sur le chemin in-place (v32/33/courante)                                                              | rollback de la transaction englobante → normalement _intacte_                                                                                                    | si l'app semble cohérente, rien à faire ; sinon réimporter le fichier `corpusense-backup-<date>.json` téléchargé à l'étape 2                                   |
+| Échec sur le chemin in-place (v32/33/34/35)                                                                 | rollback de la transaction englobante → normalement _intacte_                                                                                                    | si l'app semble cohérente, rien à faire ; sinon réimporter le fichier `corpusense-backup-<date>.json` téléchargé à l'étape 2                                   |
 | Échec pendant `importDB` sur le chemin rejeu (v30/v31), après le delete                                     | base existante **à la version source**, stores créés, contenu possiblement partiel (toast « Échec de l'import par rejeu… »)                                      | recharger la page, puis réimporter le safety-export depuis l'application rechargée ; si l'app ne se rouvre plus, passer à la procédure devtools (§4)           |
 | Échec d'une migration au redémarrage après rejeu (ex. « Unknown persisted worker status during migration ») | **bloquée à v30/v31** : le rejet se reproduit à **chaque** ouverture, la transaction de montée est intégralement annulée, les données restent telles que parties | **procédure devtools (§4)** puis réimport du safety-export                                                                                                     |
 | Succès                                                                                                      | base à la version courante, backup restauré                                                                                                                      | pour v30/v31, **finir l'écran « migration sources en attente »** avant de reprendre le travail                                                                 |
@@ -46,8 +63,9 @@ _Procédure d'urgence pour restaurer (ou réparer après échec) un backup Dexie
 - Les backups **pre-v30 ne sont pas récupérables** : la chaîne de migrations v1→v29 a été aplatie, les blocs d'upgrade correspondants n'existent plus dans `db.ts`.
 - **Aucun preflight** : le contenu du fichier n'est pas validé avant import (seule la version inscrite dans son en-tête est lue, pour router). Des données invalides ne se découvrent qu'à l'exécution des migrations — c'est le cas d'échec du §4.
 - Les accès aux **dossiers locaux** (`FileSystemHandle`) restaurés depuis un backup doivent être **re-autorisés** dans le navigateur ; comportement préexistant, sans lien avec cette procédure.
-- Les lignes `_changes` de dexie-observable portées par un vieux fichier sont **ignorées par le rejeu** (`skipTables` — elles décrivent un autre lignage de base et entreraient en collision avec l'historique neuf) ; le chemin in-place, lui, continue de les importer telles quelles.
-- Le rejeu suppose que l'application qui restaure est bien à la version courante du schéma (34 au moment de la rédaction, voir `db.ts`) : il ne fonctionne pas depuis un vieux build de l'app.
+- Les quatre stores techniques historiques de dexie-observable sont ignorés sur les deux chemins. En rejeu leurs schémas sont recréés vides avant d'être supprimés à l'upgrade ; leurs lignes ne sont pas des données métier.
+- Un fichier in-place contenant un store inconnu non vide échoue avec rollback ; ne pas supposer que ce store est importé ou ignoré. Une montée de version peut supprimer tout store non déclaré et ses données, pas seulement les quatre stores techniques.
+- Le rejeu suppose que l'application qui restaure est bien à la version courante du schéma (v35, voir `db.ts`) : il ne fonctionne pas depuis un vieux build de l'app.
 
 ---
 

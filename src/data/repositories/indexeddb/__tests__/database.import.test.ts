@@ -60,7 +60,7 @@ function noProgress(_progress: ExportProgress): boolean {
 describe('IndexedDBDatabaseRepository import routing contract', () => {
   it('exports the versions decided in the recovery plan', () => {
     expect(REPLAY_VERSIONS).toEqual([30, 31]);
-    expect(IN_PLACE_VERSIONS()).toEqual([32, 33, db.verno]);
+    expect(IN_PLACE_VERSIONS()).toEqual([32, 33, 34, db.verno]);
   });
 
   it('routes each version family to its restoration path', () => {
@@ -68,6 +68,7 @@ describe('IndexedDBDatabaseRepository import routing contract', () => {
     expect(routeForVersion(31)).toBe('replay');
     expect(routeForVersion(32)).toBe('in-place');
     expect(routeForVersion(33)).toBe('in-place');
+    expect(routeForVersion(34)).toBe('in-place');
     expect(routeForVersion(db.verno)).toBe('in-place');
     expect(routeForVersion(18)).toBe('rejected');
     expect(routeForVersion(29)).toBe('rejected');
@@ -125,30 +126,27 @@ describe('IndexedDBDatabaseRepository.import route dispatch', () => {
     expect(db.isOpen()).toBe(true);
   });
 
-  it.each([32, 33, db.verno])(
-    'routes a v%i backup to the untouched in-place path',
-    async (version) => {
-      const file = exportBlob(version, [`tag-v${version}`]);
-      const replaySpy = vi.spyOn(repository, 'importReplay').mockResolvedValue(undefined);
-      const exportSpy = vi.spyOn(repository, 'export');
-      await db.tags.add({
-        id: 'stale',
-        label: 'Stale tag',
-        createdAt: '2026-01-01T00:00:00.000Z',
-        updatedAt: '2026-01-01T00:00:00.000Z',
-      });
+  it.each([32, 33, 34, db.verno])('routes a v%i backup to the in-place path', async (version) => {
+    const file = exportBlob(version, [`tag-v${version}`]);
+    const replaySpy = vi.spyOn(repository, 'importReplay').mockResolvedValue(undefined);
+    const exportSpy = vi.spyOn(repository, 'export');
+    await db.tags.add({
+      id: 'stale',
+      label: 'Stale tag',
+      createdAt: '2026-01-01T00:00:00.000Z',
+      updatedAt: '2026-01-01T00:00:00.000Z',
+    });
 
-      await repository.import(file, noProgress);
+    await repository.import(file, noProgress);
 
-      expect(replaySpy).not.toHaveBeenCalled();
-      expect(importDBMock).not.toHaveBeenCalled();
-      expect(exportSpy).not.toHaveBeenCalled();
-      expect(db.isOpen()).toBe(true);
-      expect(await db.tags.toArray()).toMatchObject([
-        { id: `tag-v${version}`, label: `Backup tag-v${version}` },
-      ]);
-    },
-  );
+    expect(replaySpy).not.toHaveBeenCalled();
+    expect(importDBMock).not.toHaveBeenCalled();
+    expect(exportSpy).not.toHaveBeenCalled();
+    expect(db.isOpen()).toBe(true);
+    expect(await db.tags.toArray()).toMatchObject([
+      { id: `tag-v${version}`, label: `Backup tag-v${version}` },
+    ]);
+  });
 
   it('never triggers a safety export from the repository', async () => {
     const exportSpy = vi.spyOn(repository, 'export');
@@ -188,9 +186,7 @@ describe('IndexedDBDatabaseRepository.importReplay', () => {
 
     expect(openWhenImportStarted).toBe(false);
     expect(databaseExistedWhenImportStarted).toBe(false);
-    // Amended replay rule (D-015, round-trip test finding): the replay path must skip the
-    // dexie-observable stores, whose file rows collide on `++rev` keys with the
-    // rows the addon itself journals while importing.
+    // Historical bookkeeping rows are ignored independently of the addon.
     expect(importDBMock).toHaveBeenCalledWith(file, {
       progressCallback: noProgress,
       skipTables: OBSERVABLE_STORES,

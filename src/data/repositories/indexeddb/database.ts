@@ -22,14 +22,12 @@ import {
 export const REPLAY_VERSIONS: number[] = [30, 31];
 
 /** Backup schema versions imported in place into the currently open database. */
-export const IN_PLACE_VERSIONS = (): number[] => [32, 33, db.verno];
+export const IN_PLACE_VERSIONS = (): number[] => [32, 33, 34, db.verno];
 
 /**
- * Internal stores maintained by dexie-observable (4.0.1-beta.13). The addon
- * injects their schema into every Dexie instance through a global override of
- * `version().stores()` — see the `stores["_changes"] = "++rev"` … block in
- * `node_modules/dexie-observable/dist/dexie-observable.es.js:461-464`. They are
- * excluded (`skipTables`) from the replay import path, see `importReplay`.
+ * Historical dexie-observable stores carry no application data. Old exports
+ * can contain them even though the current database no longer declares them.
+ * Both import paths skip their rows before looking up destination tables.
  */
 export const OBSERVABLE_STORES: string[] = [
   '_changes',
@@ -74,6 +72,7 @@ export class IndexedDBDatabaseRepository {
           acceptVersionDiff: true,
           clearTablesBeforeImport: true,
           overwriteValues: true,
+          skipTables: OBSERVABLE_STORES,
           progressCallback,
           filter: (table, value: unknown) => {
             if (
@@ -94,7 +93,7 @@ export class IndexedDBDatabaseRepository {
   /**
    * Restores a backup by replay: the database is deleted and recreated at the
    * schema version the file carries, so the next page load runs the real
-   * `versionchange` upgrade chain of `db.ts` (v30→31→32→33→34). No reopening
+   * `versionchange` upgrade chain of `db.ts` through the current version. No reopening
    * happens here — the caller's reload reopens the singleton and migrates.
    * The singleton connection is closed before the delete, otherwise
    * `Dexie.delete` stays blocked by it. Reserved for `import()`; exported for
@@ -103,19 +102,9 @@ export class IndexedDBDatabaseRepository {
    * hook and `docs/runbook-recuperation-backup.md`) is a way out: the error is
    * propagated as is, without any attempt at recovery.
    *
-   * The dexie-observable stores carried by the file are skipped (`skipTables`,
-   * amendment recorded in D-015 after the round-trip test finding, 2026-12-01): the addon
-   * hooks `creating` globally and logs every row `importDB` writes into the
-   * fresh `_changes` with auto-incremented revisions `++rev` 1..N — a coherent
-   * history for the new database lineage, while the `_changes` rows of the file
-   * belong to another lineage and carry no value. Passing them through would
-   * insert the same explicit keys a second time when the import loop reaches
-   * that table: every row ConstraintErrors, the whole import aborts and the
-   * database is left empty at the source version. No upstream fix exists
-   * (dexie-observable is frozen at 4.0.1-beta.13, declared legacy upstream —
-   * see PR dexie/orm.dexie#2298). The in-place path is deliberately untouched:
-   * there `_changes` rows keep being imported through `bulkPut` with
-   * `overwriteValues`, which never collides.
+   * `skipTables` excludes historical addon rows, not their schemas: importDB
+   * creates every store declared by the file. The real upgrade on reopening
+   * removes those empty stores along with any other unexpected stores.
    */
   async importReplay(
     file: Blob,

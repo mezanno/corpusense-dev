@@ -76,7 +76,6 @@
     "cozy-iiif": "github:jonathan-epita/cozy-iiif",
     "dexie": "^4.4.2",
     "dexie-export-import": "^4.4.0",
-    "dexie-observable": "^4.0.1-beta.13",
     "dexie-react-hooks": "^4.4.0",
     "emblor": "^1.4.8",
     "file-saver": "^2.0.5",
