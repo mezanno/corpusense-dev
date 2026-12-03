@@ -114,8 +114,8 @@ export class IndexedDBDatabaseRepository {
     await Dexie.delete('mezanno');
     // `importDB` declares only StaticImportOptions, but relays the whole object
     // to `importInto`, which honors `skipTables` (verified installed
-    // dexie-export-import 4.4.0: relay dist/dexie-export-import.js:3244, use
-    // :3288). Typing it as ImportOptions bridges that gap without a cast.
+    // dexie-export-import 4.4.2: relay dist/dexie-export-import.js:3272, use
+    // :3317). Typing it as ImportOptions bridges that gap without a cast.
     const options: ImportOptions = { progressCallback, skipTables: OBSERVABLE_STORES };
     await importDB(file, options);
   }

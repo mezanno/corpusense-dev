@@ -118,6 +118,11 @@
  *   collection. Chemin sans contrat côté hook et hors palier 2 (discrimination de
  *   scope = couche data, verrouillée annotations.live.test.ts) ; call site vérifié :
  *   toujours un CanvasScope strict. Consigné, non inventé, non testé.
+ *
+ * Revalidation à l'upgrade Dexie 4.4.4 → 4.4.7 : la voie « key-only » du `count()`
+ * est inchangée — aucun des correctifs 4.4.5 à 4.4.7 ne touche `isPlainKeyRange`
+ * ni le chemin count — et ce fichier passe tel quel. Les constats ci-dessus
+ * restent ceux consignés sous Dexie 4.4.4 + fake-indexeddb.
  */
 import { ElementType } from '@/data/models/annotations/annotation';
 import { CanvasScope } from '@/data/models/scope/scope';
