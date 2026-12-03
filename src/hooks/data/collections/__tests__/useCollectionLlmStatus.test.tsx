@@ -155,6 +155,11 @@
  *   qui éclatent le sous-arbre, celle-ci est invisible. Caractérisation de la
  *   pile de test (Dexie 4.4.4 + fake-indexeddb) consignée pour l'audit,
  *   mécanique interne non verrouillée (couche data).
+ *
+ * Revalidation à l'upgrade Dexie 4.4.4 → 4.4.7 : la voie « key-only » du `count()`
+ * est inchangée — aucun des correctifs 4.4.5 à 4.4.7 ne touche `isPlainKeyRange`
+ * ni le chemin count — et ce fichier passe tel quel. Les constats ci-dessus
+ * restent ceux consignés sous Dexie 4.4.4 + fake-indexeddb.
  */
 import { useWorkerContext } from '@/components/reducers/WorkerContext';
 import { Event } from '@/data/models/event';
