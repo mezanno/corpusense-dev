@@ -1,1 +1,445 @@
-{"formatName":"dexie","formatVersion":1,"data":{"databaseName":"mezanno","databaseVersion":31,"tables":[{"name":"collections","schema":"id,name,*tags.id","rowCount":1},{"name":"collectionContents","schema":"id","rowCount":1},{"name":"history","schema":"url","rowCount":1},{"name":"storedManifests","schema":"id,name","rowCount":0},{"name":"storedManifestContents","schema":"id","rowCount":0},{"name":"typesList","schema":"label","rowCount":0},{"name":"itemMetadata","schema":"[id+attribute.label]","rowCount":1},{"name":"tags","schema":"id","rowCount":2},{"name":"models","schema":"id,name","rowCount":0},{"name":"annotations","schema":"id,canvasId,collectionId,[canvasId+collectionId],order,[canvasId+collectionId+type],[collectionId+type]","rowCount":0},{"name":"annotationsTemp","schema":"id,canvasId,collectionId,[canvasId+collectionId],order,[canvasId+collectionId+type]","rowCount":0},{"name":"namedEntities","schema":"id,*annotationIds,type.id","rowCount":0},{"name":"results","schema":"++id,workerName,workerId,[scopeKey+workerName],taskId,[workerId+taskId]","rowCount":1},{"name":"workers","schema":"id,name,status,[scopeKey+name]","rowCount":1},{"name":"handles","schema":"id","rowCount":0},{"name":"convertedFiles","schema":"id,folderName","rowCount":1},{"name":"modifierChains","schema":"id,name","rowCount":0},{"name":"projects","schema":"id,name","rowCount":1},{"name":"sources","schema":"id,name,type","rowCount":1},{"name":"sourceContents","schema":"id","rowCount":1},{"name":"storedBlobs","schema":"id","rowCount":1},{"name":"_changes","schema":"++rev","rowCount":13},{"name":"_syncNodes","schema":"++id,myRevision,lastHeartBeat,&url,isMaster,type,status","rowCount":1},{"name":"_intercomm","schema":"++id,destinationNode","rowCount":0},{"name":"_uncommittedChanges","schema":"++id,node","rowCount":0}],"data":[{"tableName":"collections","inbound":true,"rows":[{"id":"content-fixture","name":"Synthetic collection","tags":["tag-fixture"],"contentSize":2,"createdAt":"2020-01-01T00:00:00.000Z","updatedAt":"2020-01-02T00:00:00.000Z","$types":{"tags":"arrayNonindexKeys"}}]},{"tableName":"collectionContents","inbound":true,"rows":[{"id":"content-fixture","content":[{"id":"b"},{"id":"a"}],"createdAt":"2020-01-01T00:00:00.000Z","updatedAt":"2020-01-02T00:00:00.000Z","$types":{"content":"arrayNonindexKeys"}}]},{"tableName":"history","inbound":true,"rows":[{"url":"https://example.test/fixture"}]},{"tableName":"storedManifests","inbound":true,"rows":[]},{"tableName":"storedManifestContents","inbound":true,"rows":[]},{"tableName":"typesList","inbound":true,"rows":[]},{"tableName":"itemMetadata","inbound":true,"rows":[{"id":"canvas","attribute":{"label":"label","value":"value"},"createdAt":"2020-01-01T00:00:00.000Z","updatedAt":"2020-01-02T00:00:00.000Z"}]},{"tableName":"tags","inbound":true,"rows":[{"id":"missing-dates","label":"Historical"},{"id":"tag-fixture","label":"Synthetic","createdAt":"2020-01-01T00:00:00.000Z","updatedAt":"2020-01-02T00:00:00.000Z"}]},{"tableName":"models","inbound":true,"rows":[]},{"tableName":"annotations","inbound":true,"rows":[]},{"tableName":"annotationsTemp","inbound":true,"rows":[]},{"tableName":"namedEntities","inbound":true,"rows":[]},{"tableName":"results","inbound":true,"rows":[{"id":42,"value":"result-fixture","createdAt":"2020-01-01T00:00:00.000Z","updatedAt":"2020-01-02T00:00:00.000Z"}]},{"tableName":"workers","inbound":true,"rows":[{"id":"worker-fixture","name":"Synthetic worker","scope":{"collectionId":"c1"},"scopeKey":"c1","params":{},"estimatedDuration":0,"status":"error","queue":[{"id":1,"scope":{"collectionId":"c1"},"status":"error"}],"createdAt":"2020-01-01T00:00:00.000Z","updatedAt":"2020-01-02T00:00:00.000Z","$types":{"queue":"arrayNonindexKeys"}}]},{"tableName":"handles","inbound":true,"rows":[]},{"tableName":"convertedFiles","inbound":true,"rows":[{"id":"file-fixture","folderName":"synthetic","thumbnailBlob":{"type":"image/png","data":"c3ludGhldGljIHRodW1ibmFpbA=="},"createdAt":"2020-01-01T00:00:00.000Z","updatedAt":"2020-01-02T00:00:00.000Z","$types":{"thumbnailBlob":"blob2"}}]},{"tableName":"modifierChains","inbound":true,"rows":[]},{"tableName":"projects","inbound":true,"rows":[{"id":"project-fixture","name":"Synthetic project","sources":[],"collections":[],"createdAt":1577836800000,"updatedAt":"2020-01-02T00:00:00.000Z","$types":{"sources":"arrayNonindexKeys","collections":"arrayNonindexKeys","createdAt":"date"}}]},{"tableName":"sources","inbound":true,"rows":[{"id":"source-fixture","name":"Synthetic source","type":"remote","pageCount":1,"thumbnailBlobId":"blob-fixture","createdAt":"2020-01-01T00:00:00.000Z","updatedAt":"2020-01-02T00:00:00.000Z"}]},{"tableName":"sourceContents","inbound":true,"rows":[{"id":"source-fixture","type":"remote","manifest":{"id":"https://example.test/manifest","type":"Manifest","items":[]},"createdAt":"2020-01-01T00:00:00.000Z","updatedAt":"2020-01-02T00:00:00.000Z","$types":{"manifest.items":"arrayNonindexKeys"}}]},{"tableName":"storedBlobs","inbound":true,"rows":[{"id":"blob-fixture","blob":{"type":"application/octet-stream","data":"c3ludGhldGljIGJpbmFyeQBwYXlsb2Fk"},"createdAt":"2020-01-01T00:00:00.000Z","updatedAt":"2020-01-02T00:00:00.000Z","$types":{"blob":"blob2"}}]},{"tableName":"_changes","inbound":true,"rows":[{"source":null,"table":"tags","key":"tag-fixture","type":1,"obj":{"id":"tag-fixture","label":"Synthetic","createdAt":"2020-01-01T00:00:00.000Z","updatedAt":"2020-01-02T00:00:00.000Z"},"rev":1},{"source":null,"table":"collections","key":"content-fixture","type":1,"obj":{"id":"content-fixture","name":"Synthetic collection","tags":["tag-fixture"],"contentSize":2,"createdAt":"2020-01-01T00:00:00.000Z","updatedAt":"2020-01-02T00:00:00.000Z"},"rev":2,"$types":{"obj.tags":"arrayNonindexKeys"}},{"source":null,"table":"sources","key":"source-fixture","type":1,"obj":{"id":"source-fixture","name":"Synthetic source","type":"remote","pageCount":1,"thumbnailBlobId":"blob-fixture","createdAt":"2020-01-01T00:00:00.000Z","updatedAt":"2020-01-02T00:00:00.000Z"},"rev":3},{"source":null,"table":"sourceContents","key":"source-fixture","type":1,"obj":{"id":"source-fixture","type":"remote","manifest":{"id":"https://example.test/manifest","type":"Manifest","items":[]},"createdAt":"2020-01-01T00:00:00.000Z","updatedAt":"2020-01-02T00:00:00.000Z"},"rev":4,"$types":{"obj.manifest.items":"arrayNonindexKeys"}},{"source":null,"table":"projects","key":"project-fixture","type":1,"obj":{"id":"project-fixture","name":"Synthetic project","sources":[],"collections":[],"createdAt":1577836800000,"updatedAt":"2020-01-02T00:00:00.000Z"},"rev":5,"$types":{"obj.sources":"arrayNonindexKeys","obj.collections":"arrayNonindexKeys","obj.createdAt":"date"}},{"source":null,"table":"collectionContents","key":"content-fixture","type":1,"obj":{"id":"content-fixture","content":[{"id":"b"},{"id":"a"}],"createdAt":"2020-01-01T00:00:00.000Z","updatedAt":"2020-01-02T00:00:00.000Z"},"rev":6,"$types":{"obj.content":"arrayNonindexKeys"}},{"source":null,"table":"workers","key":"worker-fixture","type":1,"obj":{"id":"worker-fixture","name":"Synthetic worker","scope":{"collectionId":"c1"},"scopeKey":"c1","params":{},"estimatedDuration":0,"status":"error","queue":[{"id":1,"scope":{"collectionId":"c1"},"status":"error"}],"createdAt":"2020-01-01T00:00:00.000Z","updatedAt":"2020-01-02T00:00:00.000Z"},"rev":7,"$types":{"obj.queue":"arrayNonindexKeys"}},{"source":null,"table":"itemMetadata","key":["canvas","label"],"type":1,"obj":{"id":"canvas","attribute":{"label":"label","value":"value"},"createdAt":"2020-01-01T00:00:00.000Z","updatedAt":"2020-01-02T00:00:00.000Z"},"rev":8,"$types":{"key":"arrayNonindexKeys"}},{"source":null,"table":"results","key":42,"type":1,"obj":{"id":42,"value":"result-fixture","createdAt":"2020-01-01T00:00:00.000Z","updatedAt":"2020-01-02T00:00:00.000Z"},"rev":9},{"source":null,"table":"storedBlobs","key":"blob-fixture","type":1,"obj":{"id":"blob-fixture","blob":{"type":"application/octet-stream","data":"c3ludGhldGljIGJpbmFyeQBwYXlsb2Fk"},"createdAt":"2020-01-01T00:00:00.000Z","updatedAt":"2020-01-02T00:00:00.000Z"},"rev":10,"$types":{"obj.blob":"blob2"}},{"source":null,"table":"convertedFiles","key":"file-fixture","type":1,"obj":{"id":"file-fixture","folderName":"synthetic","thumbnailBlob":{"type":"image/png","data":"c3ludGhldGljIHRodW1ibmFpbA=="},"createdAt":"2020-01-01T00:00:00.000Z","updatedAt":"2020-01-02T00:00:00.000Z"},"rev":11,"$types":{"obj.thumbnailBlob":"blob2"}},{"source":null,"table":"tags","key":"missing-dates","type":1,"obj":{"id":"missing-dates","label":"Historical"},"rev":12},{"source":null,"table":"history","key":"https://example.test/fixture","type":1,"obj":{"url":"https://example.test/fixture"},"rev":13}]},{"tableName":"_syncNodes","inbound":true,"rows":[{"myRevision":0,"type":"local","lastHeartBeat":1796218218090,"deleteTimeStamp":null,"isMaster":1,"id":1,"$types":{"":"userObject"}}]},{"tableName":"_intercomm","inbound":true,"rows":[]},{"tableName":"_uncommittedChanges","inbound":true,"rows":[]}]}}
+{
+  "formatName": "dexie",
+  "formatVersion": 1,
+  "data": {
+    "databaseName": "mezanno",
+    "databaseVersion": 31,
+    "tables": [
+      { "name": "collections", "schema": "id,name,*tags.id", "rowCount": 1 },
+      { "name": "collectionContents", "schema": "id", "rowCount": 1 },
+      { "name": "history", "schema": "url", "rowCount": 1 },
+      { "name": "storedManifests", "schema": "id,name", "rowCount": 0 },
+      { "name": "storedManifestContents", "schema": "id", "rowCount": 0 },
+      { "name": "typesList", "schema": "label", "rowCount": 0 },
+      { "name": "itemMetadata", "schema": "[id+attribute.label]", "rowCount": 1 },
+      { "name": "tags", "schema": "id", "rowCount": 2 },
+      { "name": "models", "schema": "id,name", "rowCount": 0 },
+      {
+        "name": "annotations",
+        "schema": "id,canvasId,collectionId,[canvasId+collectionId],order,[canvasId+collectionId+type],[collectionId+type]",
+        "rowCount": 0
+      },
+      {
+        "name": "annotationsTemp",
+        "schema": "id,canvasId,collectionId,[canvasId+collectionId],order,[canvasId+collectionId+type]",
+        "rowCount": 0
+      },
+      { "name": "namedEntities", "schema": "id,*annotationIds,type.id", "rowCount": 0 },
+      {
+        "name": "results",
+        "schema": "++id,workerName,workerId,[scopeKey+workerName],taskId,[workerId+taskId]",
+        "rowCount": 1
+      },
+      { "name": "workers", "schema": "id,name,status,[scopeKey+name]", "rowCount": 1 },
+      { "name": "handles", "schema": "id", "rowCount": 0 },
+      { "name": "convertedFiles", "schema": "id,folderName", "rowCount": 1 },
+      { "name": "modifierChains", "schema": "id,name", "rowCount": 0 },
+      { "name": "projects", "schema": "id,name", "rowCount": 1 },
+      { "name": "sources", "schema": "id,name,type", "rowCount": 1 },
+      { "name": "sourceContents", "schema": "id", "rowCount": 1 },
+      { "name": "storedBlobs", "schema": "id", "rowCount": 1 },
+      { "name": "_changes", "schema": "++rev", "rowCount": 13 },
+      {
+        "name": "_syncNodes",
+        "schema": "++id,myRevision,lastHeartBeat,&url,isMaster,type,status",
+        "rowCount": 1
+      },
+      { "name": "_intercomm", "schema": "++id,destinationNode", "rowCount": 0 },
+      { "name": "_uncommittedChanges", "schema": "++id,node", "rowCount": 0 }
+    ],
+    "data": [
+      {
+        "tableName": "collections",
+        "inbound": true,
+        "rows": [
+          {
+            "id": "content-fixture",
+            "name": "Synthetic collection",
+            "tags": ["tag-fixture"],
+            "contentSize": 2,
+            "createdAt": "2020-01-01T00:00:00.000Z",
+            "updatedAt": "2020-01-02T00:00:00.000Z",
+            "$types": { "tags": "arrayNonindexKeys" }
+          }
+        ]
+      },
+      {
+        "tableName": "collectionContents",
+        "inbound": true,
+        "rows": [
+          {
+            "id": "content-fixture",
+            "content": [{ "id": "b" }, { "id": "a" }],
+            "createdAt": "2020-01-01T00:00:00.000Z",
+            "updatedAt": "2020-01-02T00:00:00.000Z",
+            "$types": { "content": "arrayNonindexKeys" }
+          }
+        ]
+      },
+      {
+        "tableName": "history",
+        "inbound": true,
+        "rows": [{ "url": "https://example.test/fixture" }]
+      },
+      { "tableName": "storedManifests", "inbound": true, "rows": [] },
+      { "tableName": "storedManifestContents", "inbound": true, "rows": [] },
+      { "tableName": "typesList", "inbound": true, "rows": [] },
+      {
+        "tableName": "itemMetadata",
+        "inbound": true,
+        "rows": [
+          {
+            "id": "canvas",
+            "attribute": { "label": "label", "value": "value" },
+            "createdAt": "2020-01-01T00:00:00.000Z",
+            "updatedAt": "2020-01-02T00:00:00.000Z"
+          }
+        ]
+      },
+      {
+        "tableName": "tags",
+        "inbound": true,
+        "rows": [
+          { "id": "missing-dates", "label": "Historical" },
+          {
+            "id": "tag-fixture",
+            "label": "Synthetic",
+            "createdAt": "2020-01-01T00:00:00.000Z",
+            "updatedAt": "2020-01-02T00:00:00.000Z"
+          }
+        ]
+      },
+      { "tableName": "models", "inbound": true, "rows": [] },
+      { "tableName": "annotations", "inbound": true, "rows": [] },
+      { "tableName": "annotationsTemp", "inbound": true, "rows": [] },
+      { "tableName": "namedEntities", "inbound": true, "rows": [] },
+      {
+        "tableName": "results",
+        "inbound": true,
+        "rows": [
+          {
+            "id": 42,
+            "value": "result-fixture",
+            "createdAt": "2020-01-01T00:00:00.000Z",
+            "updatedAt": "2020-01-02T00:00:00.000Z"
+          }
+        ]
+      },
+      {
+        "tableName": "workers",
+        "inbound": true,
+        "rows": [
+          {
+            "id": "worker-fixture",
+            "name": "Synthetic worker",
+            "scope": { "collectionId": "c1" },
+            "scopeKey": "c1",
+            "params": {},
+            "estimatedDuration": 0,
+            "status": "error",
+            "queue": [{ "id": 1, "scope": { "collectionId": "c1" }, "status": "error" }],
+            "createdAt": "2020-01-01T00:00:00.000Z",
+            "updatedAt": "2020-01-02T00:00:00.000Z",
+            "$types": { "queue": "arrayNonindexKeys" }
+          }
+        ]
+      },
+      { "tableName": "handles", "inbound": true, "rows": [] },
+      {
+        "tableName": "convertedFiles",
+        "inbound": true,
+        "rows": [
+          {
+            "id": "file-fixture",
+            "folderName": "synthetic",
+            "thumbnailBlob": { "type": "image/png", "data": "c3ludGhldGljIHRodW1ibmFpbA==" },
+            "createdAt": "2020-01-01T00:00:00.000Z",
+            "updatedAt": "2020-01-02T00:00:00.000Z",
+            "$types": { "thumbnailBlob": "blob2" }
+          }
+        ]
+      },
+      { "tableName": "modifierChains", "inbound": true, "rows": [] },
+      {
+        "tableName": "projects",
+        "inbound": true,
+        "rows": [
+          {
+            "id": "project-fixture",
+            "name": "Synthetic project",
+            "sources": [],
+            "collections": [],
+            "createdAt": 1577836800000,
+            "updatedAt": "2020-01-02T00:00:00.000Z",
+            "$types": {
+              "sources": "arrayNonindexKeys",
+              "collections": "arrayNonindexKeys",
+              "createdAt": "date"
+            }
+          }
+        ]
+      },
+      {
+        "tableName": "sources",
+        "inbound": true,
+        "rows": [
+          {
+            "id": "source-fixture",
+            "name": "Synthetic source",
+            "type": "remote",
+            "pageCount": 1,
+            "thumbnailBlobId": "blob-fixture",
+            "createdAt": "2020-01-01T00:00:00.000Z",
+            "updatedAt": "2020-01-02T00:00:00.000Z"
+          }
+        ]
+      },
+      {
+        "tableName": "sourceContents",
+        "inbound": true,
+        "rows": [
+          {
+            "id": "source-fixture",
+            "type": "remote",
+            "manifest": { "id": "https://example.test/manifest", "type": "Manifest", "items": [] },
+            "createdAt": "2020-01-01T00:00:00.000Z",
+            "updatedAt": "2020-01-02T00:00:00.000Z",
+            "$types": { "manifest.items": "arrayNonindexKeys" }
+          }
+        ]
+      },
+      {
+        "tableName": "storedBlobs",
+        "inbound": true,
+        "rows": [
+          {
+            "id": "blob-fixture",
+            "blob": {
+              "type": "application/octet-stream",
+              "data": "c3ludGhldGljIGJpbmFyeQBwYXlsb2Fk"
+            },
+            "createdAt": "2020-01-01T00:00:00.000Z",
+            "updatedAt": "2020-01-02T00:00:00.000Z",
+            "$types": { "blob": "blob2" }
+          }
+        ]
+      },
+      {
+        "tableName": "_changes",
+        "inbound": true,
+        "rows": [
+          {
+            "source": null,
+            "table": "tags",
+            "key": "tag-fixture",
+            "type": 1,
+            "obj": {
+              "id": "tag-fixture",
+              "label": "Synthetic",
+              "createdAt": "2020-01-01T00:00:00.000Z",
+              "updatedAt": "2020-01-02T00:00:00.000Z"
+            },
+            "rev": 1
+          },
+          {
+            "source": null,
+            "table": "collections",
+            "key": "content-fixture",
+            "type": 1,
+            "obj": {
+              "id": "content-fixture",
+              "name": "Synthetic collection",
+              "tags": ["tag-fixture"],
+              "contentSize": 2,
+              "createdAt": "2020-01-01T00:00:00.000Z",
+              "updatedAt": "2020-01-02T00:00:00.000Z"
+            },
+            "rev": 2,
+            "$types": { "obj.tags": "arrayNonindexKeys" }
+          },
+          {
+            "source": null,
+            "table": "sources",
+            "key": "source-fixture",
+            "type": 1,
+            "obj": {
+              "id": "source-fixture",
+              "name": "Synthetic source",
+              "type": "remote",
+              "pageCount": 1,
+              "thumbnailBlobId": "blob-fixture",
+              "createdAt": "2020-01-01T00:00:00.000Z",
+              "updatedAt": "2020-01-02T00:00:00.000Z"
+            },
+            "rev": 3
+          },
+          {
+            "source": null,
+            "table": "sourceContents",
+            "key": "source-fixture",
+            "type": 1,
+            "obj": {
+              "id": "source-fixture",
+              "type": "remote",
+              "manifest": {
+                "id": "https://example.test/manifest",
+                "type": "Manifest",
+                "items": []
+              },
+              "createdAt": "2020-01-01T00:00:00.000Z",
+              "updatedAt": "2020-01-02T00:00:00.000Z"
+            },
+            "rev": 4,
+            "$types": { "obj.manifest.items": "arrayNonindexKeys" }
+          },
+          {
+            "source": null,
+            "table": "projects",
+            "key": "project-fixture",
+            "type": 1,
+            "obj": {
+              "id": "project-fixture",
+              "name": "Synthetic project",
+              "sources": [],
+              "collections": [],
+              "createdAt": 1577836800000,
+              "updatedAt": "2020-01-02T00:00:00.000Z"
+            },
+            "rev": 5,
+            "$types": {
+              "obj.sources": "arrayNonindexKeys",
+              "obj.collections": "arrayNonindexKeys",
+              "obj.createdAt": "date"
+            }
+          },
+          {
+            "source": null,
+            "table": "collectionContents",
+            "key": "content-fixture",
+            "type": 1,
+            "obj": {
+              "id": "content-fixture",
+              "content": [{ "id": "b" }, { "id": "a" }],
+              "createdAt": "2020-01-01T00:00:00.000Z",
+              "updatedAt": "2020-01-02T00:00:00.000Z"
+            },
+            "rev": 6,
+            "$types": { "obj.content": "arrayNonindexKeys" }
+          },
+          {
+            "source": null,
+            "table": "workers",
+            "key": "worker-fixture",
+            "type": 1,
+            "obj": {
+              "id": "worker-fixture",
+              "name": "Synthetic worker",
+              "scope": { "collectionId": "c1" },
+              "scopeKey": "c1",
+              "params": {},
+              "estimatedDuration": 0,
+              "status": "error",
+              "queue": [{ "id": 1, "scope": { "collectionId": "c1" }, "status": "error" }],
+              "createdAt": "2020-01-01T00:00:00.000Z",
+              "updatedAt": "2020-01-02T00:00:00.000Z"
+            },
+            "rev": 7,
+            "$types": { "obj.queue": "arrayNonindexKeys" }
+          },
+          {
+            "source": null,
+            "table": "itemMetadata",
+            "key": ["canvas", "label"],
+            "type": 1,
+            "obj": {
+              "id": "canvas",
+              "attribute": { "label": "label", "value": "value" },
+              "createdAt": "2020-01-01T00:00:00.000Z",
+              "updatedAt": "2020-01-02T00:00:00.000Z"
+            },
+            "rev": 8,
+            "$types": { "key": "arrayNonindexKeys" }
+          },
+          {
+            "source": null,
+            "table": "results",
+            "key": 42,
+            "type": 1,
+            "obj": {
+              "id": 42,
+              "value": "result-fixture",
+              "createdAt": "2020-01-01T00:00:00.000Z",
+              "updatedAt": "2020-01-02T00:00:00.000Z"
+            },
+            "rev": 9
+          },
+          {
+            "source": null,
+            "table": "storedBlobs",
+            "key": "blob-fixture",
+            "type": 1,
+            "obj": {
+              "id": "blob-fixture",
+              "blob": {
+                "type": "application/octet-stream",
+                "data": "c3ludGhldGljIGJpbmFyeQBwYXlsb2Fk"
+              },
+              "createdAt": "2020-01-01T00:00:00.000Z",
+              "updatedAt": "2020-01-02T00:00:00.000Z"
+            },
+            "rev": 10,
+            "$types": { "obj.blob": "blob2" }
+          },
+          {
+            "source": null,
+            "table": "convertedFiles",
+            "key": "file-fixture",
+            "type": 1,
+            "obj": {
+              "id": "file-fixture",
+              "folderName": "synthetic",
+              "thumbnailBlob": { "type": "image/png", "data": "c3ludGhldGljIHRodW1ibmFpbA==" },
+              "createdAt": "2020-01-01T00:00:00.000Z",
+              "updatedAt": "2020-01-02T00:00:00.000Z"
+            },
+            "rev": 11,
+            "$types": { "obj.thumbnailBlob": "blob2" }
+          },
+          {
+            "source": null,
+            "table": "tags",
+            "key": "missing-dates",
+            "type": 1,
+            "obj": { "id": "missing-dates", "label": "Historical" },
+            "rev": 12
+          },
+          {
+            "source": null,
+            "table": "history",
+            "key": "https://example.test/fixture",
+            "type": 1,
+            "obj": { "url": "https://example.test/fixture" },
+            "rev": 13
+          }
+        ]
+      },
+      {
+        "tableName": "_syncNodes",
+        "inbound": true,
+        "rows": [
+          {
+            "myRevision": 0,
+            "type": "local",
+            "lastHeartBeat": 1796218218090,
+            "deleteTimeStamp": null,
+            "isMaster": 1,
+            "id": 1,
+            "$types": { "": "userObject" }
+          }
+        ]
+      },
+      { "tableName": "_intercomm", "inbound": true, "rows": [] },
+      { "tableName": "_uncommittedChanges", "inbound": true, "rows": [] }
+    ]
+  }
+}
