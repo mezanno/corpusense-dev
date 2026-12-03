@@ -28,7 +28,7 @@ export async function initI18n() {
       load: 'languageOnly',
       // supportedLngs: ['fr', 'en'],
       // Namespaces loaded on init; other namespaces can still be lazy-loaded via useTranslation(ns).
-      ns: ['translation', 'welcome'],
+      ns: ['translation', 'welcome', 'model'],
       defaultNS: 'translation',
 
       debug: true,

@@ -7,11 +7,13 @@ import {
 import { NotFoundError } from '@/utils/NotFoundError';
 import { useLiveQuery } from 'dexie-react-hooks';
 import { useCallback, useMemo } from 'react';
+import { useTranslation } from 'react-i18next';
 import { v4 as uuid } from 'uuid';
 
 const EMPTY_MODELS: DataModel[] = [];
 
 export const useModels = () => {
+  const { t } = useTranslation('model');
   const modelRepository = useMemo(() => getModelRepository(), []);
   const modelLiveRepository = useMemo(() => getModelLiveRepository(), []);
 
@@ -44,8 +46,8 @@ export const useModels = () => {
     const id = uuid();
     const { name, description, fromModelId } = modelDTO;
     let fields: DataField[] = [];
-    let prompt =
-      "Voici un texte contenant une liste d'entités réparties sur une ou plusieurs lignes. Il est possible que plusieurs entités possèdent le même nom. Ton objectif est de me fournir la liste des entités structurées au format JSON selon le schéma suivant : {{schema}}\nTrès important : Si une ligne se termine par un mot coupé par un tiret (-), considère qu'elle se poursuit obligatoirement à la ligne suivante, sans espace ni ponctuation supplémentaire. Retourne uniquement la liste d’objets JSON sans autre texte ou commentaire.";
+    let prompt = t('default_prompt');
+
     if (fromModelId !== undefined) {
       try {
         const model = models.find((m) => m.id === fromModelId);

@@ -1,0 +1,3 @@
+{
+  "default_prompt": "Below is a text containing a list of entities spread across one or more lines. It is possible for multiple entities to share the same name. Your objective is to provide me with a list of these entities, structured in JSON format according to the following schema: {{schema}}. Very important: If a line ends with a word broken by a hyphen (-), consider it to continue onto the next line, without any added spaces or punctuation. Return only the list of JSON objects, with no additional text or commentary."
+}

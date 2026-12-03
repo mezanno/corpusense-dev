@@ -1,0 +1,3 @@
+{
+  "default_prompt": "Voici un texte contenant une liste d'entités réparties sur une ou plusieurs lignes. Il est possible que plusieurs entités possèdent le même nom. Ton objectif est de me fournir la liste des entités structurées au format JSON selon le schéma suivant : {{schema}}\nTrès important : Si une ligne se termine par un mot coupé par un tiret (-), considère qu'elle se poursuit obligatoirement à la ligne suivante, sans espace ni ponctuation supplémentaire. Retourne uniquement la liste d’objets JSON sans autre texte ou commentaire."
+}
