@@ -56,4 +56,13 @@ export class IndexedDBCollectionLiveRepository implements CollectionLiveReposito
       return canvases;
     };
   }
+
+  getCollectionIdsBySourceId(sourceId: string): () => Promise<string[]> {
+    return async () => {
+      const contents = await db.collectionContents.toArray();
+      return contents
+        .filter((content) => content.content.some((element) => element.sourceId === sourceId))
+        .map((content) => content.id);
+    };
+  }
 }

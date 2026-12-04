@@ -18,6 +18,7 @@ export interface CollectionLiveRepository {
   getCanvasesByCollectionId(
     collectionId: string,
   ): () => Promise<{ canvas: Canvas; sourceId: string }[]>;
+  getCollectionIdsBySourceId(sourceId: string): () => Promise<string[]>;
 }
 
 export interface ModelLiveRepository {

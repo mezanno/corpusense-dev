@@ -1,8 +1,15 @@
 import { SourceWithContent } from '@/data/models/source/source';
-import { getSourceRepository } from '@/data/repositories/indexeddb/dbFactory';
+import {
+  getCollectionLiveRepository,
+  getSourceRepository,
+} from '@/data/repositories/indexeddb/dbFactory';
 import { useQuery } from '@tanstack/react-query';
+import { useLiveQuery } from 'dexie-react-hooks';
+import { useMemo } from 'react';
 
 export const QUERY_KEY_CURRENT_SOURCE = 'currentSource';
+
+const EMPTY_COLLECTION_IDS: string[] = [];
 
 const useSource = (sourceId: string) => {
   const {
@@ -30,11 +37,19 @@ const useSource = (sourceId: string) => {
 
   const manifest = sourceWithContent?.content.manifest;
 
+  const collectionLiveRepository = useMemo(() => getCollectionLiveRepository(), []);
+  const usedByCollections =
+    useLiveQuery(collectionLiveRepository.getCollectionIdsBySourceId(sourceId), [
+      collectionLiveRepository,
+      sourceId,
+    ]) ?? EMPTY_COLLECTION_IDS;
+
   return {
     error,
     isLoading,
     manifest,
     sourceWithContent,
+    usedByCollections,
   };
 };
 

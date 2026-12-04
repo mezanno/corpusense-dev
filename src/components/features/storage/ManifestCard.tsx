@@ -8,10 +8,11 @@ import useSource from '@/hooks/data/sources/useSource';
 import useSources from '@/hooks/data/sources/useSources';
 import useDialog from '@/hooks/ui/useDialog';
 import useIsDarkImage from '@/hooks/ui/useIsDarkImage';
-import useAppNavigation from '@/hooks/useAppNavigation';
+import { CorpusenseRoutes } from '@/hooks/useAppNavigation';
 import { cn } from '@/lib/utils';
 import { ClipboardCopy, Clock, Cloud, Layers, Pen, Trash2, UploadCloud } from 'lucide-react';
 import { useTranslation } from 'react-i18next';
+import { Link } from 'react-router-dom';
 
 interface ManifestCardProps {
   source: Source;
@@ -20,19 +21,27 @@ interface ManifestCardProps {
 
 export function ManifestCard({ source, isHighlighted }: ManifestCardProps) {
   const { t } = useTranslation();
-  const { goToManifestExplorer } = useAppNavigation();
   const { openDialog } = useAlertDialogContext();
   const { openForm } = useDialog();
   const { removeSourceFromLibrary } = useSources();
   const { thumbUrl } = useBlob(source.thumbnailBlobId);
-  const { sourceWithContent } = useSource(source.id);
+  const { sourceWithContent, usedByCollections } = useSource(source.id);
   const isDarkImage = useIsDarkImage(thumbUrl);
 
-  const handleRemoveRemoteSource: React.MouseEventHandler<HTMLButtonElement> = (event) => {
+  const handleRemoveSource: React.MouseEventHandler<HTMLButtonElement> = (event) => {
     event.stopPropagation();
+    const isLocalSource = sourceWithContent?.content.type === 'local';
+    const isUsedDescription =
+      usedByCollections.length > 0
+        ? t('description_delete_source_used', { count: usedByCollections.length })
+        : '';
+    const description = isLocalSource
+      ? t('description_delete_local_source')
+      : t('description_delete_remote_source');
+    const fullDescription = isUsedDescription ? `${isUsedDescription} ${description}` : description;
     openDialog({
       title: t('title_are_you_sure'),
-      description: t('description_delete_converted_file'),
+      description: fullDescription,
       onConfirm: {
         message: t('btn_yes'),
         action: () => void removeSourceFromLibrary(source.id),
@@ -45,7 +54,7 @@ export function ManifestCard({ source, isHighlighted }: ManifestCardProps) {
     void openForm('uploadSource', { sourceId: source.id });
   };
 
-  const handleEditRemoteSource: React.MouseEventHandler<HTMLButtonElement> = (event) => {
+  const handleEditSource: React.MouseEventHandler<HTMLButtonElement> = (event) => {
     event.stopPropagation();
     if (sourceWithContent !== undefined) {
       void openForm('openManifest', { existingSource: sourceWithContent });
@@ -76,22 +85,22 @@ export function ManifestCard({ source, isHighlighted }: ManifestCardProps) {
         backgroundRepeat: 'no-repeat', // évite la répétition
       }}
     >
-      <Button
-        type='button'
-        variant='ghost'
-        className='absolute inset-0 z-10 h-full w-full rounded-xl hover:bg-transparent focus-visible:ring-2 focus-visible:ring-inset'
-        aria-label={source.name}
-        onClick={() => void goToManifestExplorer(source.id)}
-      />
       <CardContent
         className={cn(
-          'pointer-events-none flex min-h-0 flex-1 flex-col items-end justify-end rounded-t-xl p-2',
+          'pointer-events-none relative flex min-h-0 flex-1 flex-col items-end justify-end rounded-t-xl p-2',
           isDarkImage
             ? 'bg-sidebar/60 text-sidebar-foreground'
             : 'bg-primary/60 text-secondary-foreground',
         )}
-        title={source.name}
       >
+        {/* Lien limité à la zone de contenu : les clics sur le footer ne naviguent plus.
+            Le title est porté par le lien, seule cible du survol au-dessus du contenu. */}
+        <Link
+          to={`/${CorpusenseRoutes.MANIFEST}?manifestId=${source.id}`}
+          aria-label={source.name}
+          title={source.name}
+          className='pointer-events-auto absolute inset-0 z-10 rounded-t-xl focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-none focus-visible:ring-inset'
+        />
         <h3 className='font-bold wrap-anywhere'>{source.name}</h3>
         <div className='flex items-center space-x-2 text-sm'>
           <Layers size={14} /> <span>{source.pageCount} Pages</span>
@@ -119,11 +128,17 @@ export function ManifestCard({ source, isHighlighted }: ManifestCardProps) {
         )}
       </CardContent>
       <CardFooter className='pointer-events-none relative z-20 flex shrink-0 justify-between rounded-b-xl bg-primary p-2'>
+        <div
+          className='pointer-events-auto'
+          title={t('info_manifest_collections', { count: usedByCollections.length })}
+        >
+          {usedByCollections.length}
+        </div>
         <Button
           type='button'
           variant='ghost'
           size='icon'
-          onClick={handleEditRemoteSource}
+          onClick={handleEditSource}
           className='pointer-events-auto h-7 w-7'
           title={t('btn_edit_source')}
           aria-label={t('btn_edit_source')}
@@ -146,7 +161,7 @@ export function ManifestCard({ source, isHighlighted }: ManifestCardProps) {
           type='button'
           variant='ghost'
           size='icon'
-          onClick={handleRemoveRemoteSource}
+          onClick={handleRemoveSource}
           className='pointer-events-auto h-7 w-7'
           title={t('btn_delete_source')}
           aria-label={t('btn_delete_source')}

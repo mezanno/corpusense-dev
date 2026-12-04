@@ -108,4 +108,34 @@ describe('IndexedDBCollectionLiveRepository', () => {
       canvases.unsubscribe();
     }
   });
+
+  it('emits collection ids containing a source as their content changes', async () => {
+    const repository = new IndexedDBCollectionLiveRepository();
+    const bySource = observe(repository.getCollectionIdsBySourceId('source-1'));
+    try {
+      expect(await bySource.next()).toEqual([]);
+
+      await db.collectionContents.put({
+        id: 'c1',
+        content: [{ sourceId: 'source-1', canvasId: 'canvas-1' }],
+        createdAt: '2026-01-01T00:00:00.000Z',
+        updatedAt: '2026-01-01T00:00:00.000Z',
+      });
+      expect(await bySource.until((ids) => ids.includes('c1'))).toEqual(['c1']);
+
+      // une collection qui ne référence pas la source n'entre pas dans le résultat
+      await db.collectionContents.put({
+        id: 'c2',
+        content: [{ sourceId: 'source-2', canvasId: 'canvas-2' }],
+        createdAt: '2026-01-01T00:00:00.000Z',
+        updatedAt: '2026-01-01T00:00:00.000Z',
+      });
+
+      // le retrait de la source de c1 fait sortir c1 du résultat, c2 n'y entre jamais
+      await db.collectionContents.update('c1', { content: [] });
+      expect(await bySource.until((ids) => ids.length === 0)).toEqual([]);
+    } finally {
+      bySource.unsubscribe();
+    }
+  });
 });
