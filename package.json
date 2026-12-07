@@ -73,7 +73,7 @@
     "@xyflow/react": "^12.10.1",
     "class-variance-authority": "^0.7.1",
     "clsx": "^2.1.1",
-    "cozy-iiif": "github:jonathan-epita/cozy-iiif",
+    "cozy-iiif": "^1.0.2",
     "dexie": "^4.4.7",
     "dexie-export-import": "^4.4.2",
     "dexie-react-hooks": "^4.4.0",
