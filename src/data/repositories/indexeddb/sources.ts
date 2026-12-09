@@ -122,6 +122,19 @@ export class IndexedDBSourceRepository implements SourceRepository {
     return FunctionResult.ok(source);
   }
 
+  async getByUrl(url: string): Promise<FunctionResult<Source, NotFoundError>> {
+    const contents = await db.sourceContents.where('type').equals('remote').toArray();
+    const matchingContent = contents.find((content) => content.manifest.id === url);
+    if (!matchingContent) {
+      return FunctionResult.err(new NotFoundError({ entity: 'Source', id: url }));
+    }
+    const source = await db.sources.get(matchingContent.id);
+    if (!source) {
+      return FunctionResult.err(new NotFoundError({ entity: 'Source', id: url }));
+    }
+    return FunctionResult.ok(source);
+  }
+
   async getContentById(
     sourceId: string,
   ): Promise<FunctionResult<SourceContent, EntityNotFoundError>> {

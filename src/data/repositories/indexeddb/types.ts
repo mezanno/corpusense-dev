@@ -131,6 +131,7 @@ export interface SourceRepository {
 
   getBlob(blobId: string): Promise<FunctionResult<StoredBlob, EntityNotFoundError>>;
   getById(sourceId: string): Promise<FunctionResult<Source, EntityNotFoundError>>;
+  getByUrl(url: string): Promise<FunctionResult<Source, NotFoundError>>;
   getContentById(sourceId: string): Promise<FunctionResult<SourceContent, EntityNotFoundError>>;
   getSourceWithContentById(
     sourceId: string,

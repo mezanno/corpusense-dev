@@ -103,7 +103,7 @@ db.version(31)
     modifierChains: '&id, name',
     projects: '&id, name',
     sources: '&id, name, type',
-    sourceContents: '&id',
+    sourceContents: '&id, type',
     storedBlobs: '&id',
   })
   .upgrade(async (tx) => {

@@ -15,9 +15,9 @@
  * `useLiveSources` (lot 29) et les providers du harnais, pas dans ce hook.
  *
  * Contrat commun, point par point :
- * - état initial : pas de valeur réactive du tout — six FONCTIONS disponibles dès le
+ * - état initial : pas de valeur réactive du tout — sept FONCTIONS disponibles dès le
  *   premier rendu synchronique (test nominal), dont deux mémoïsées (l. 31-45, l. 47-59)
- *   et quatre recréées à chaque rendu (caractérisation 2). Le hook ne tient AUCUN état
+ *   et cinq recréées à chaque rendu (caractérisation 2). Le hook ne tient AUCUN état
  *   lui-même (un seul `useAppDispatch`, l. 21) : rien à re-souscrire, rien à libérer.
  *   Aucune liveQuery ne part du hook : preuve mesurée en comparant le compteur
  *   `countLiveQuerySubscribers` à une référence « providers du harnais seuls » montée dans
@@ -93,10 +93,10 @@
  * 1. asymétrie des canaux d'erreur : `removeSourceFromLibrary` est la SEULE fonction à
  *   dispatcher un `pushError` (l. 25-27), et seulement sur une erreur RETOURNÉE par le
  *   repository — une erreur LEVÉE par la même opération traverse le hook sans rien toaster
- *   (test dédié). Les cinq autres fonctions n'ont aucune surface de toast et leurs
+ *   (test dédié). Les six autres fonctions n'ont aucune surface de toast et leurs
  *   appelants ne rattrapent rien (cf. call sites) ;
  * 2. mémoïsation PARTIELLE : `fetchManifest` (l. 31-45) et `addManifestToLibrary`
- *   (l. 47-59) sont stables, les quatre autres recréées à chaque rendu — vérifié sous
+ *   (l. 47-59) sont stables, les cinq autres recréées à chaque rendu — vérifié sous
  *   `rerender` (test nominal). Conséquence hors périmètre, consignée sans assertion ici :
  *   `useThumbnail.tsx:36` place `getSourceWithContent` dans une `queryKey`, où
  *   l'instabilité d'identité est neutre (React Query hache par `JSON.stringify`, une
@@ -230,7 +230,7 @@ function toasts(state: RootState): Event[] {
 }
 
 describe('useSources — façade IO du palier 2 (coquille sans liveQuery)', () => {
-  it('coquille sans liveQuery : six fonctions dès le premier rendu, zéro souscription propre, zéro fuite au démontage', async () => {
+  it('coquille sans liveQuery : sept fonctions dès le premier rendu, zéro souscription propre, zéro fuite au démontage', async () => {
     const subscribersBefore = countLiveQuerySubscribers();
 
     // Référence « providers du harnais seuls » : leurs liveQuery (collections, workers,
@@ -253,6 +253,7 @@ describe('useSources — façade IO du palier 2 (coquille sans liveQuery)', () =
       'addManifestToLibrary',
       'clearAllSources',
       'fetchManifest',
+      'getSourceByUrl',
       'getSourceWithContent',
       'removeSourceFromLibrary',
       'updateSourceName',
@@ -263,12 +264,16 @@ describe('useSources — façade IO du palier 2 (coquille sans liveQuery)', () =
     await waitFor(() => expect(countLiveQuerySubscribers()).toBe(subscribersProvidersOnly));
     expect(fetchMock).toHaveLength(callsAtMount);
 
-    // Mémoïsation partielle (caractérisation 2) : deux fonctions stables, quatre recréées
-    // à chaque rendu — et dans tous les cas aucune re-souscription.
-    const { fetchManifest, addManifestToLibrary, getSourceWithContent } = result.current;
+    // Mémoïsation partielle (caractérisation 2) : deux fonctions stables, cinq recréées
+    // à chaque rendu — et dans tous les cas aucune re-souscription. `getSourceByUrl` est
+    // recréée, mais ses appelants la placent dans une `queryKey` où son identité est
+    // neutre (elle se hache en `null`, comme consigné ci-dessus pour `useThumbnail`).
+    const { fetchManifest, addManifestToLibrary, getSourceByUrl, getSourceWithContent } =
+      result.current;
     rerender();
     expect(result.current.fetchManifest).toBe(fetchManifest);
     expect(result.current.addManifestToLibrary).toBe(addManifestToLibrary);
+    expect(result.current.getSourceByUrl).not.toBe(getSourceByUrl);
     expect(result.current.getSourceWithContent).not.toBe(getSourceWithContent);
     expect(countLiveQuerySubscribers()).toBe(subscribersProvidersOnly);
 

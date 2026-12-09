@@ -1,4 +1,4 @@
-import { SourceWithContent } from '@/data/models/source/source';
+import { Source, SourceWithContent } from '@/data/models/source/source';
 import { EntityNotFoundError } from '@/data/repositories/EntityNotFoundError';
 import { getSourceRepository } from '@/data/repositories/indexeddb/dbFactory';
 import { getThumbnailBlob } from '@/data/utils/manifest';
@@ -6,6 +6,7 @@ import { pushError } from '@/state/reducers/events';
 import { BaseError } from '@/utils/BaseError';
 import { FunctionResult } from '@/utils/functionResult';
 import { containsArkIdentifier, fetchManifestFromURL, isManifestUrl } from '@/utils/manifest';
+import { NotFoundError } from '@/utils/NotFoundError';
 import { getErrorMessage } from '@/utils/utils';
 import { Manifest } from '@iiif/presentation-3';
 import { useCallback } from 'react';
@@ -76,6 +77,11 @@ const useSources = () => {
     });
   };
 
+  const getSourceByUrl = async (url: string): Promise<FunctionResult<Source, NotFoundError>> => {
+    const sourceRepository = getSourceRepository();
+    return await sourceRepository.getByUrl(url);
+  };
+
   const updateSourceName = async (sourceId: string, name: string) => {
     const sourceRepository = getSourceRepository();
     await sourceRepository.updateName(sourceId, name);
@@ -91,6 +97,7 @@ const useSources = () => {
     fetchManifest,
     addManifestToLibrary,
     getSourceWithContent,
+    getSourceByUrl,
     updateSourceName,
     clearAllSources,
   };
