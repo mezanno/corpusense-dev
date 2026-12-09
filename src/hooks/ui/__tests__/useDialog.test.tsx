@@ -106,8 +106,18 @@ vi.mock('@/components/common/forms/ExportCollectionForm', () => ({
 }));
 
 vi.mock('@/components/common/forms/openManifestForm/OpenManifestForm', () => ({
-  default: ({ onResult }: { onResult: (result: string) => void }) => (
-    <button onClick={() => onResult('https://example.org/manifest.json')} type='button'>
+  default: ({
+    onResult,
+    initialUrl,
+  }: {
+    onResult: (result: string) => void;
+    initialUrl?: string;
+  }) => (
+    <button
+      data-initial-url={initialUrl ?? ''}
+      onClick={() => onResult('https://example.org/manifest.json')}
+      type='button'
+    >
       Submit manifest
     </button>
   ),
@@ -165,6 +175,10 @@ const TEST_SOURCE_WITH_CONTENT: SourceWithContent = {
   content: { id: 'content-1', type: 'remote', manifest: manifestFixture },
 } as unknown as SourceWithContent;
 
+// Entrée de manifeste valide transmise comme pré-remplissage au formulaire
+// `openManifest` (branche « url absente de la bibliothèque » du dashboard).
+const TEST_MANIFEST_INPUT = 'https://example.org/manifest/prefilled';
+
 const formatResult = (value: unknown): string =>
   typeof value === 'string' ? value : typeof value === 'boolean' ? String(value) : 'undefined';
 
@@ -192,6 +206,9 @@ const RegistryHarness = () => {
         }
       >
         Open manifest rename form
+      </button>
+      <button onClick={() => track(openForm('openManifest', { initialUrl: TEST_MANIFEST_INPUT }))}>
+        Open manifest prefilled form
       </button>
       <button
         onClick={() => track(openForm('exportCollection', { collectionIds: ['collection-1'] }))}
@@ -524,6 +541,23 @@ describe('useDialog', () => {
 
     expect(await screen.findByText('undefined')).toBeInTheDocument();
     expect(screen.queryByText('title_rename_source')).not.toBeInTheDocument();
+  });
+
+  it('deploys initialUrl to the manifest form without altering the result contract', async () => {
+    const user = userEvent.setup();
+    renderWithProviders(<RegistryHarness />);
+
+    await user.click(screen.getByRole('button', { name: 'Open manifest prefilled form' }));
+
+    // Contrat du registre : `initialUrl` est transmis jusqu'au formulaire, et la
+    // soumission résout toujours l'id de la source (`string`), comme sans préremplissage.
+    expect(screen.getByRole('button', { name: 'Submit manifest' })).toHaveAttribute(
+      'data-initial-url',
+      TEST_MANIFEST_INPUT,
+    );
+
+    await user.click(screen.getByRole('button', { name: 'Submit manifest' }));
+    expect(await screen.findByText('https://example.org/manifest.json')).toBeInTheDocument();
   });
 
   it('resolves with undefined when the dialog is dismissed with Escape without submitting', async () => {

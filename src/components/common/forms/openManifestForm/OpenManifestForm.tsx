@@ -7,9 +7,15 @@ import LoadManifestCard from './LoadManifestCard';
 
 type OpenManifestFormProps = FormProps<string> & {
   existingSource?: SourceWithContent;
+  initialUrl?: string;
 };
 
-const OpenManifestForm = ({ closeDialog, onResult, existingSource }: OpenManifestFormProps) => {
+const OpenManifestForm = ({
+  closeDialog,
+  onResult,
+  existingSource,
+  initialUrl,
+}: OpenManifestFormProps) => {
   const [loadedManifest, setLoadedManifest] = useState(existingSource?.content.manifest);
   const [errorDisplayed, setErrorDisplayed] = useState('');
   const isLoading = false;
@@ -25,6 +31,7 @@ const OpenManifestForm = ({ closeDialog, onResult, existingSource }: OpenManifes
           errorDisplayed={errorDisplayed}
           setErrorDisplayed={setErrorDisplayed}
           setLoadedManifest={setLoadedManifest}
+          initialUrl={initialUrl}
         />
       )}
       {loadedManifest && (

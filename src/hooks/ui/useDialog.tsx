@@ -53,7 +53,7 @@ type DialogFormProps = {
   selectFormat: { worker: Worker };
   selectLlm: Record<string, never>;
   login: Record<string, never>;
-  openManifest: { existingSource?: SourceWithContent };
+  openManifest: { existingSource?: SourceWithContent; initialUrl?: string };
   convertPdf: Record<string, never>;
   contactUs: Record<string, never>;
   importModel: Record<string, never>;
@@ -184,13 +184,14 @@ const useDialog = () => {
       cancelLabel: t('btn_close'),
       closeOnAction: false,
       expectsResult: true,
-      render: ({ existingSource }, formRef, onResult) => (
+      render: ({ existingSource, initialUrl }, formRef, onResult) => (
         <OpenManifestForm
           formRef={formRef}
           setCanSubmit={setCanSubmit}
           closeDialog={closeDialog}
           onResult={onResult}
           existingSource={existingSource}
+          initialUrl={initialUrl}
         />
       ),
     },

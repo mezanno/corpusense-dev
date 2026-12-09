@@ -43,7 +43,7 @@ const Welcome = () => {
           <li>
             <Link
               className='font-medium text-info hover:underline'
-              to={`/${CorpusenseRoutes.MANIFEST}?manifestId=https://gallica.bnf.fr/iiif/ark:/12148/bd6t543024772/manifest.json`}
+              to={`/${CorpusenseRoutes.IIIF_SOURCES}?url=https://gallica.bnf.fr/iiif/ark:/12148/bd6t543024772/manifest.json`}
             >
               {t('getting_started.example1')}
             </Link>
@@ -51,7 +51,7 @@ const Welcome = () => {
           <li>
             <Link
               className='font-medium text-info hover:underline'
-              to={`/${CorpusenseRoutes.MANIFEST}?manifestId=https://gallica.bnf.fr/iiif/ark:/12148/bpt6k12410870/manifest.json`}
+              to={`/${CorpusenseRoutes.IIIF_SOURCES}?url=https://gallica.bnf.fr/iiif/ark:/12148/bpt6k12410870/manifest.json`}
             >
               {t('getting_started.example2')}
             </Link>

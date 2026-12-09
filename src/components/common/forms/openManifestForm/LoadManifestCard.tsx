@@ -24,12 +24,14 @@ interface LoadManifestCardProps {
   setLoadedManifest: (manifest: Manifest | undefined) => void;
   errorDisplayed: string;
   setErrorDisplayed: (error: string) => void;
+  initialUrl?: string;
 }
 
 const LoadManifestCard = ({
   setLoadedManifest,
   errorDisplayed,
   setErrorDisplayed,
+  initialUrl,
 }: LoadManifestCardProps) => {
   const { t } = useTranslation();
   const { fetchManifest } = useSources();
@@ -51,6 +53,9 @@ const LoadManifestCard = ({
   const form = useForm<z.infer<typeof loadManifestFormSchema>>({
     resolver: zodResolver(loadManifestFormSchema),
     mode: 'all',
+    // Pré-remplissage seulement : aucun chargement n'est déclenché à l'ouverture,
+    // l'utilisateur valide lui-même la saisie.
+    defaultValues: { manifestInput: initialUrl ?? '' },
   });
 
   async function onLoadManifestSubmit(values: z.infer<typeof loadManifestFormSchema>) {

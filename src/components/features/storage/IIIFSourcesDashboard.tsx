@@ -4,6 +4,7 @@ import useLiveSources from '@/hooks/data/sources/useLiveSources';
 import useSources from '@/hooks/data/sources/useSources';
 import useDialog from '@/hooks/ui/useDialog';
 import useReducedMotion from '@/hooks/ui/useReducedMotion';
+import { containsArkIdentifier, isManifestUrl } from '@/utils/manifest';
 import { useQuery } from '@tanstack/react-query';
 import { useEffect, useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
@@ -21,12 +22,15 @@ const IIIFSourcesDashboard = () => {
   const highlightedNodeRef = useRef<HTMLDivElement | null>(null);
   // id déjà centré : le centrage ne se rejoue que pour une nouvelle cible.
   const centeredIdRef = useRef<string | null>(null);
+  // url déjà prise en charge par l'ouverture du formulaire : un refetch (remise au
+  // focus de la fenêtre, émission de la liste live) ne doit jamais la relancer.
+  const manifestFormOpenedForUrlRef = useRef<string | null>(null);
 
   const url = searchParams.get('url');
   // If a URL is provided in the query parameters,
   // if the url is valid and is already used in the library, we select the corresponding source in the dashboard.
   // If the url is valid and is not already used in the library, we open the form to add a new manifest with the provided URL.
-  const { data: sourceFromUrl } = useQuery({
+  const { data: sourceFromUrl, status: sourceByUrlStatus } = useQuery({
     // `getSourceByUrl` est recréée à chaque rendu : hachée en `null`, elle est neutre dans
     // la clé (motif déjà consigné dans useThumbnail) ; seule `url` pilote la requête.
     queryKey: ['sourceByUrl', url, getSourceByUrl],
@@ -67,6 +71,33 @@ const IIIFSourcesDashboard = () => {
     setLastManifestAddedId(newSourceId);
   };
 
+  /*
+   * Second volet du contrat de l'url : manifeste valide absent de la bibliothèque, on
+   * ouvre le formulaire de chargement pré-rempli. L'ouverture est déclenchée par un
+   * effet une fois la requête settled (jamais depuis le `queryFn`, qui reste une
+   * lecture pure), et gardeée par ref sur l'url : la requête est relancée à chaque
+   * émission de la liste live (`staleTime` 0, remise au focus) et l'identité de
+   * l'objet `data` ne protégerait pas contre une ré-ouverture. L'id résolu par le
+   * formulaire repart dans `onManifestAdded` : même chemin de surlignage et de
+   * centrage qu'un ajout déclenché depuis le bouton.
+   */
+  useEffect(() => {
+    if (url === null || url === '' || sourceFromUrl !== null || sourceByUrlStatus !== 'success') {
+      return;
+    }
+    if (!isManifestUrl(url) && !containsArkIdentifier(url)) {
+      return;
+    }
+    if (manifestFormOpenedForUrlRef.current === url) {
+      return;
+    }
+
+    manifestFormOpenedForUrlRef.current = url;
+    void openForm('openManifest', { initialUrl: url }).then((sourceId) => {
+      if (sourceId !== undefined) onManifestAdded(sourceId);
+    });
+  }, [url, sourceFromUrl, sourceByUrlStatus, openForm, onManifestAdded]);
+
   return (
     <div className='flex h-full min-h-0 flex-col'>
       <div className='flex h-full flex-wrap content-start gap-2 overflow-y-auto'>
@@ -100,6 +131,7 @@ const IIIFSourcesDashboard = () => {
                 key={source.id}
                 source={source}
                 isHighlighted={isHighlighted}
+                isDimmed={highlightedSourceId !== null && !isHighlighted}
               />
             );
           })}

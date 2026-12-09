@@ -1,5 +1,6 @@
 import type { Source } from '@/data/models/source/source';
 import { FunctionResult } from '@/utils/functionResult';
+import { NotFoundError } from '@/utils/NotFoundError';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { act, render, screen, waitFor } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
@@ -33,22 +34,31 @@ vi.mock('../ManifestCard', () => ({
   ManifestCard: ({
     source,
     isHighlighted,
+    isDimmed,
     cardRef,
   }: {
     source: Source;
     isHighlighted: boolean;
+    isDimmed?: boolean;
     cardRef?: (node: HTMLDivElement | null) => void;
   }) => (
     <div
       data-source-id={source.id}
       data-testid={`card-${source.id}`}
       data-state={isHighlighted ? 'selected' : 'unselected'}
+      data-dimmed={isDimmed ? 'dimmed' : 'plain'}
       ref={cardRef}
     />
   ),
 }));
 
 const CENTERING = { behavior: 'smooth', block: 'center', inline: 'nearest' };
+
+// lookup en erreur : la url designe un manifeste absent de la bibliotheque.
+const notInLibrary = (lookedUpUrl: string) =>
+  FunctionResult.err(new NotFoundError({ entity: 'Source', id: lookedUpUrl }));
+
+const ABSENT_URL = 'https://example.org/manifest/absent';
 
 const source = (id: string): Source => ({
   id,
@@ -60,8 +70,8 @@ const source = (id: string): Source => ({
   thumbnailBlobId: 'blob',
 });
 
-const tree = (search: string): ReactElement => (
-  <QueryClientProvider client={new QueryClient({ defaultOptions: { queries: { retry: false } } })}>
+const tree = (search: string, queryClient: QueryClient): ReactElement => (
+  <QueryClientProvider client={queryClient}>
     <MemoryRouter initialEntries={[`/iiifSources${search}`]}>
       <IIIFSourcesDashboard />
     </MemoryRouter>
@@ -69,8 +79,16 @@ const tree = (search: string): ReactElement => (
 );
 
 const renderDashboard = (search = '') => {
-  const view = render(tree(search));
-  return { ...view, refreshList: () => view.rerender(tree(search)) };
+  // Un QueryClient stable par rendu : le rerender simule une emission de la liste
+  // live sans relancer la requete, tandis que `queryClient.refetchQueries` rejoue
+  // le refetch de remise au focus (`staleTime` 0).
+  const queryClient = new QueryClient({ defaultOptions: { queries: { retry: false } } });
+  const view = render(tree(search, queryClient));
+  return {
+    ...view,
+    queryClient,
+    refreshList: () => view.rerender(tree(search, queryClient)),
+  };
 };
 
 describe('IIIFSourcesDashboard', () => {
@@ -92,7 +110,12 @@ describe('IIIFSourcesDashboard', () => {
       expect(screen.getByTestId('card-b')).toHaveAttribute('data-state', 'selected'),
     );
     expect(screen.getByTestId('card-a')).toHaveAttribute('data-state', 'unselected');
+    // une carte est surlignee : les autres sont floutees, pas la cible
+    expect(screen.getByTestId('card-a')).toHaveAttribute('data-dimmed', 'dimmed');
+    expect(screen.getByTestId('card-b')).toHaveAttribute('data-dimmed', 'plain');
     expect(scrollCalls).toEqual([{ sourceId: 'b', options: CENTERING }]);
+    // deja en bibliotheque : le formulaire ne doit jamais s'ouvrir.
+    expect(openForm).not.toHaveBeenCalled();
   });
 
   it('centre la carte que la liste live ne livre qu apres url', async () => {
@@ -135,6 +158,8 @@ describe('IIIFSourcesDashboard', () => {
     await waitFor(() =>
       expect(screen.getByTestId('card-b')).toHaveAttribute('data-state', 'selected'),
     );
+    // la cible est surlignee : l'autre carte est floutee
+    expect(screen.getByTestId('card-a')).toHaveAttribute('data-dimmed', 'dimmed');
     expect(scrollCalls).toEqual([{ sourceId: 'b', options: CENTERING }]);
   });
 
@@ -145,7 +170,10 @@ describe('IIIFSourcesDashboard', () => {
 
     await waitFor(() => expect(screen.getByTestId('card-a')).toBeInTheDocument());
     expect(getSourceByUrl).not.toHaveBeenCalled();
+    expect(openForm).not.toHaveBeenCalled();
     expect(screen.getByTestId('card-a')).toHaveAttribute('data-state', 'unselected');
+    // aucune carte surlignee : rien ne doit etre floute
+    expect(screen.getByTestId('card-a')).toHaveAttribute('data-dimmed', 'plain');
     expect(scrollCalls).toEqual([]);
   });
 
@@ -161,5 +189,87 @@ describe('IIIFSourcesDashboard', () => {
     await waitFor(() => expect(screen.getByTestId('card-b')).toBeInTheDocument());
 
     expect(scrollCalls).toHaveLength(1);
+  });
+
+  it('ouvre le formulaire openManifest avec initialUrl quand url est absente de la bibliotheque', async () => {
+    remoteSources.current = [source('a')];
+    getSourceByUrl.mockResolvedValue(notInLibrary(ABSENT_URL));
+    openForm.mockResolvedValue(undefined);
+
+    renderDashboard(`?url=${ABSENT_URL}`);
+
+    await waitFor(() =>
+      expect(openForm).toHaveBeenCalledWith('openManifest', { initialUrl: ABSENT_URL }),
+    );
+    expect(openForm).toHaveBeenCalledTimes(1);
+    // aucune carte a surligner ni a centrer tant que le formulaire n'a rien resolu
+    expect(screen.getByTestId('card-a')).toHaveAttribute('data-state', 'unselected');
+    expect(screen.getByTestId('card-a')).toHaveAttribute('data-dimmed', 'plain');
+    expect(scrollCalls).toEqual([]);
+  });
+
+  it('n ouvre pas le formulaire quand url nest pas une entree de manifeste valide', async () => {
+    remoteSources.current = [source('a')];
+    openForm.mockResolvedValue(undefined);
+    let settleLookup: (result: unknown) => void = () => {};
+    getSourceByUrl.mockReturnValue(
+      new Promise((resolve) => {
+        settleLookup = resolve;
+      }),
+    );
+
+    renderDashboard('?url=bonjour');
+    await waitFor(() => expect(getSourceByUrl).toHaveBeenCalledOnce());
+
+    // la requete s'etablit en succes sur « absent » : le garde de validite doit bloquer l'ouverture.
+    await act(async () => {
+      settleLookup(notInLibrary('bonjour'));
+      await Promise.resolve();
+    });
+
+    expect(openForm).not.toHaveBeenCalled();
+  });
+
+  it('n ouvre aucun formulaire quand la liste emet ou la requete refetch pour la meme url', async () => {
+    remoteSources.current = [source('a')];
+    getSourceByUrl.mockResolvedValue(notInLibrary(ABSENT_URL));
+    openForm.mockResolvedValue(undefined);
+
+    const { refreshList, queryClient } = renderDashboard(`?url=${ABSENT_URL}`);
+    await waitFor(() =>
+      expect(openForm).toHaveBeenCalledWith('openManifest', { initialUrl: ABSENT_URL }),
+    );
+
+    // refetch de remise au focus (`staleTime` 0) : la requete s'etablit une seconde
+    // fois sur « absent », le garde par ref doit empecher toute re-ouverture.
+    await act(async () => {
+      await queryClient.refetchQueries({ type: 'all' });
+    });
+    await waitFor(() => expect(getSourceByUrl).toHaveBeenCalledTimes(2));
+
+    // emission de la liste live par-dessus : toujours un seul appel.
+    remoteSources.current = [source('a'), source('b')];
+    refreshList();
+    await waitFor(() => expect(screen.getByTestId('card-b')).toBeInTheDocument());
+
+    expect(openForm).toHaveBeenCalledTimes(1);
+  });
+
+  it('centre la carte du manifeste ajoute depuis le formulaire ouvert par url', async () => {
+    remoteSources.current = [source('a')];
+    getSourceByUrl.mockResolvedValue(notInLibrary(ABSENT_URL));
+    openForm.mockResolvedValue('b');
+
+    const { refreshList } = renderDashboard(`?url=${ABSENT_URL}`);
+    await waitFor(() => expect(openForm).toHaveBeenCalledTimes(1));
+
+    // l'ajout est valide ailleurs : la liste live livre enfin la nouvelle carte.
+    remoteSources.current = [source('a'), source('b')];
+    refreshList();
+
+    await waitFor(() =>
+      expect(screen.getByTestId('card-b')).toHaveAttribute('data-state', 'selected'),
+    );
+    expect(scrollCalls).toEqual([{ sourceId: 'b', options: CENTERING }]);
   });
 });

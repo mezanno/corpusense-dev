@@ -17,10 +17,17 @@ import { Link } from 'react-router-dom';
 interface ManifestCardProps {
   source: Source;
   isHighlighted: boolean;
+  /** Autre carte surlignée ailleurs : floute la carte pour porter le regard sur la cible. */
+  isDimmed?: boolean;
   cardRef?: (node: HTMLDivElement | null) => void;
 }
 
-export function ManifestCard({ source, isHighlighted, cardRef }: ManifestCardProps) {
+export function ManifestCard({
+  source,
+  isHighlighted,
+  isDimmed = false,
+  cardRef,
+}: ManifestCardProps) {
   const { t } = useTranslation();
   const { openDialog } = useAlertDialogContext();
   const { openForm } = useDialog();
@@ -78,6 +85,7 @@ export function ManifestCard({ source, isHighlighted, cardRef }: ManifestCardPro
       className={cn(
         'card-file relative flex min-w-40 flex-col overflow-hidden bg-primary',
         cardSelection,
+        isDimmed && 'blur-xs',
       )}
       data-state={isHighlighted ? 'selected' : 'unselected'}
       style={{
