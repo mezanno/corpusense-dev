@@ -17,9 +17,10 @@ import { Link } from 'react-router-dom';
 interface ManifestCardProps {
   source: Source;
   isHighlighted: boolean;
+  cardRef?: (node: HTMLDivElement | null) => void;
 }
 
-export function ManifestCard({ source, isHighlighted }: ManifestCardProps) {
+export function ManifestCard({ source, isHighlighted, cardRef }: ManifestCardProps) {
   const { t } = useTranslation();
   const { openDialog } = useAlertDialogContext();
   const { openForm } = useDialog();
@@ -73,6 +74,7 @@ export function ManifestCard({ source, isHighlighted }: ManifestCardProps) {
 
   return (
     <Card
+      ref={cardRef}
       className={cn(
         'card-file relative flex min-w-40 flex-col overflow-hidden bg-primary',
         cardSelection,
