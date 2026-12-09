@@ -19,10 +19,21 @@ export default defineConfig(({ mode }) => {
   console.log('mode: ', mode);
   console.log('NODE_ENV: ', process.env.NODE_ENV);
 
-  //if NODE_ENV is test, use the test version of react-i18next and i18next
+  // Sous Vitest, on force NODE_ENV=test : un NODE_ENV déjà posé par l'hôte
+  // (VS Code met « production » dans son extension host) ferait résoudre à React
+  // son build production, dépourvu de `act` — et toute la suite échouerait à
+  // chaque render. `mode`, lui, vaut toujours 'test' sous Vitest, d'où la garde.
+  if (mode === 'test') {
+    process.env.NODE_ENV = 'test';
+  }
+
+  // En test (mode vitest), utilise les versions de test de react-i18next et i18next.
+  // Le test porte sur `mode`, jamais `process.env.NODE_ENV` : selon le lanceur (CLI,
+  // extension VS Code, hébergeur CI), cette variable peut manquer ou porter une
+  // valeur étrangère au test ; `mode` est la seule source fiable sous Vitest.
   const alias = [
     { find: '@', replacement: path.resolve(__dirname, './src') },
-    ...(process.env.NODE_ENV === 'test'
+    ...(mode === 'test'
       ? [
           {
             find: 'react-i18next',
@@ -112,7 +123,7 @@ export default defineConfig(({ mode }) => {
           inline: [/@annotorious\//, 'openseadragon'],
         },
       },
-      setupFiles: process.env.NODE_ENV === 'test' ? ['./vitest.setup.ts'] : [], // Ne charge le fichier de configuration que pour les tests
+      setupFiles: mode === 'test' ? ['./vitest.setup.ts'] : [], // Ne charge le fichier de configuration que pour les tests (même motif que les alias ci-dessus : `mode`, jamais NODE_ENV)
       coverage: {
         provider: 'v8',
         reporter: ['text', 'json', 'html', 'lcov'],
