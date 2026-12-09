@@ -34,7 +34,7 @@ describe('ConfigurationPage', () => {
       unobserve() {}
       disconnect() {}
     }
-    global.ResizeObserver = MockResizeObserver as unknown as typeof ResizeObserver;
+    global.ResizeObserver = MockResizeObserver;
 
     // Setup localStorage mock
     localStorageMock = {};
