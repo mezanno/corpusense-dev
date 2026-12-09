@@ -19,7 +19,7 @@ test('la vignette affichée est visiblement sélectionnée dans les deux galerie
 }) => {
   await installE2ENetwork(page);
   await importFixtureManifest(page);
-  await page.getByRole('button', { name: MANIFEST_FIXTURE_TITLE }).click();
+  await page.getByRole('link', { name: MANIFEST_FIXTURE_TITLE }).click();
   const manifestItem = page
     .getByRole('region', { name: CANVAS_GALLERY })
     .getByRole('listitem')

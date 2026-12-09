@@ -86,7 +86,8 @@ export async function createCollectionFromSource(
   collectionName: string,
 ): Promise<void> {
   await page.goto('/iiifSources');
-  const sourceCard = page.getByRole('button', { name: MANIFEST_FIXTURE_TITLE });
+  // La zone cliquable de la carte est un lien de navigation (ManifestCard → Link).
+  const sourceCard = page.getByRole('link', { name: MANIFEST_FIXTURE_TITLE });
   await expect(sourceCard).toBeVisible();
   await sourceCard.click();
   await expect(page).toHaveURL(/\/manifest\?manifestId=/);
