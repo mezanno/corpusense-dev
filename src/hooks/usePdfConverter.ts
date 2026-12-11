@@ -1,17 +1,32 @@
 import * as pdfjsLib from 'pdfjs-dist';
 import { useCallback, useState } from 'react';
 
-// Worker setup should ideally be done once at the app level or in a singleton,
-// but for the hook it's okay to ensure it's set.
 import { getSourceRepository } from '@/data/repositories/indexeddb/dbFactory';
 import { generateManifest } from '@/utils/manifest';
 import { getErrorMessage } from '@/utils/utils';
 import { Manifest } from '@iiif/presentation-3';
-import pdfWorker from 'pdfjs-dist/build/pdf.worker.mjs?url';
+import PdfWorker from 'pdfjs-dist/build/pdf.worker.mjs?worker';
 import { useTranslation } from 'react-i18next';
-pdfjsLib.GlobalWorkerOptions.workerSrc = pdfWorker;
 
 const base = import.meta.env.BASE_URL;
+
+// Un `GlobalWorkerOptions.workerSrc` pointant vers le .mjs brut de node_modules
+// ne fonctionne pas sous Vite : en dev, Vite injecte son runtime `/@vite/client`
+// dans tout module JS qu'il sert, et celui-ci meurt à l'initialisation du worker
+// (pas de `document` hors page). pdf.js retombe alors sur son « fake worker », un
+// import dynamique du même module, qui échoue aussi (« Setting up fake worker
+// failed »). La voie idiomatique sous Vite est de le laisser builder le worker
+// (`?worker`, format ES déjà posé dans vite.config) et d'en passer le port à
+// pdf.js via `workerPort`. Création paresseuse (pas de worker au simple import
+// du module) et garde `typeof Worker` : jsdom, sous Vitest, n'a pas d'API Worker.
+let pdfWorker: Worker | null = null;
+function ensurePdfWorker(): void {
+  if (typeof Worker === 'undefined') return;
+  if (!pdfjsLib.GlobalWorkerOptions.workerPort) {
+    pdfWorker ??= new PdfWorker();
+    pdfjsLib.GlobalWorkerOptions.workerPort = pdfWorker;
+  }
+}
 
 type ImageData = {
   blob: Blob;
@@ -131,6 +146,7 @@ export function usePdfConverter() {
       const file = await fileHandle.getFile();
       const arrayBuffer = await file.arrayBuffer();
 
+      ensurePdfWorker();
       const pdfDoc = await pdfjsLib.getDocument({
         data: arrayBuffer,
         wasmUrl: `${base}/pdfjs/`,
