@@ -164,6 +164,8 @@ export default async function run(task: Task, worker: Worker): Promise<WorkerRes
         },
       ],
       responseFormat: { type: 'json_object' },
+      reasoningEffort: profile.reasoningEffort,
+      extraBody: profile.extraBody,
     });
 
     console.log('Response from Worker:', response);

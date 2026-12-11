@@ -167,6 +167,17 @@ export class OpenAICompatibleClient implements LLMClient {
             response_format: request.responseFormat,
           }),
 
+          ...(request.reasoningEffort !== undefined && {
+            reasoning_effort: request.reasoningEffort,
+          }),
+
+          /**
+           * Paramètres propres à l'endpoint (voir LLMProfile.extraBody),
+           * fusionnés après les champs standard pour pouvoir les écraser —
+           * sauf `stream`, que le parseur SSE impose en dessous.
+           */
+          ...(request.extraBody ?? {}),
+
           /**
            * On utilise le streaming en interne.
            *
