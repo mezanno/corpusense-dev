@@ -23,6 +23,7 @@ import { useTranslation } from 'react-i18next';
 import { z } from 'zod';
 
 const STORAGE_KEY = 'llm-profiles';
+const LAST_USED_STORAGE_KEY = 'lastUsedLlmProfile';
 
 function loadProfiles(): LLMProfile[] {
   try {
@@ -31,6 +32,14 @@ function loadProfiles(): LLMProfile[] {
   } catch {
     return [];
   }
+}
+
+function loadLastUsedProfileId(profiles: LLMProfile[]): string {
+  // Le dernier profil soumis n'est retenu que s'il existe encore ; sinon,
+  // repli sur le choix unique éventuel.
+  const lastUsed = localStorage.getItem(LAST_USED_STORAGE_KEY);
+  if (lastUsed !== null && profiles.some((profile) => profile.id === lastUsed)) return lastUsed;
+  return profiles.length === 1 ? profiles[0].id : '';
 }
 
 const schema = z.object({
@@ -43,7 +52,7 @@ const SelectLlmForm = ({ formRef, setCanSubmit, onResult }: FormProps<string>) =
 
   const form = useForm<z.infer<typeof schema>>({
     resolver: zodResolver(schema),
-    defaultValues: { profileId: profiles.length === 1 ? profiles[0].id : '' },
+    defaultValues: { profileId: loadLastUsedProfileId(profiles) },
     mode: 'onChange',
   });
 
@@ -52,6 +61,7 @@ const SelectLlmForm = ({ formRef, setCanSubmit, onResult }: FormProps<string>) =
   }, [form.formState.isValid, setCanSubmit]);
 
   function onSubmit(values: z.infer<typeof schema>) {
+    localStorage.setItem(LAST_USED_STORAGE_KEY, values.profileId);
     onResult?.(values.profileId);
   }
 
