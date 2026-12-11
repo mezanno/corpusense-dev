@@ -1,15 +1,14 @@
-import { useCollectionContext } from '@/components/reducers/CollectionContext';
-import { getImageForThumbnail } from '@/data/utils/canvas';
+import { getFile, getImageForThumbnail } from '@/data/utils/canvas';
 import { Canvas, IIIFExternalWebResource } from '@iiif/presentation-3';
 import { useQuery } from '@tanstack/react-query';
 import { useMemo } from 'react';
 import { useTranslation } from 'react-i18next';
+import useObjectUrl from './useObjectUrl';
 import useSources from './useSources';
 
 const useThumbnail = ({ canvas, sourceId }: { canvas: Canvas; sourceId: string }) => {
   const { t } = useTranslation();
   const { getSourceWithContent } = useSources();
-  const { getLocalObjectUrl, localUrlRevision } = useCollectionContext();
 
   // 1. Synchronous resolution for standard IIIF canvas thumbnails (0ms delay)
   const syncThumbnail = useMemo(() => {
@@ -33,17 +32,13 @@ const useThumbnail = ({ canvas, sourceId }: { canvas: Canvas; sourceId: string }
       sourceId,
       canvas?.id,
       canvas.thumbnail?.[0]?.id,
-      getSourceWithContent,
       syncThumbnail,
+      getSourceWithContent,
       t,
-      getLocalObjectUrl,
-      // Les fonctions ci-dessus se hachent en `null` (JSON.stringify) : seule cette
-      // révision sérialisable change le hash quand `openCollection` révoque les URLs
-      // objet détenues par ce cache (staleTime 10 min) — sans elle, une URL révoquée
-      // resservirait indéfiniment et les vignettes locales ne s'afficheraient plus.
-      localUrlRevision,
     ],
-    queryFn: async ({ signal }): Promise<IIIFExternalWebResource[]> => {
+    queryFn: async ({
+      signal,
+    }): Promise<{ thumbnail: IIIFExternalWebResource[]; file: File | null }> => {
       if (signal.aborted) {
         throw new DOMException('Aborted', 'AbortError');
       }
@@ -71,20 +66,30 @@ const useThumbnail = ({ canvas, sourceId }: { canvas: Canvas; sourceId: string }
           throw new DOMException('Aborted', 'AbortError');
         }
 
-        const item = { ...thumb[0] };
-        item.id = await getLocalObjectUrl(
+        const file = await getFile(
           thumbPath,
           sourceWithContent.content.localFile.outputDirectoryHandle,
         );
-        thumb[0] = item;
+        return { thumbnail: thumb, file };
       }
 
-      return thumb;
+      return { thumbnail: thumb, file: null };
     },
     staleTime: 1000 * 60 * 10,
     gcTime: 1000 * 60 * 30,
     enabled: Boolean(canvas?.id && sourceId && !isRemoteUrl),
   });
+
+  const objectUrl = useObjectUrl(localThumbnail?.file);
+  const resolvedThumbnail = useMemo(() => {
+    if (localThumbnail === undefined) return syncThumbnail;
+    if (localThumbnail.file === null) return localThumbnail.thumbnail;
+    if (objectUrl === null) return syncThumbnail;
+    return [
+      { ...localThumbnail.thumbnail[0], id: objectUrl },
+      ...localThumbnail.thumbnail.slice(1),
+    ];
+  }, [localThumbnail, objectUrl, syncThumbnail]);
 
   // Fast path for remote IIIF sources: return immediately in 0ms without async query
   if (isRemoteUrl) {
@@ -96,8 +101,8 @@ const useThumbnail = ({ canvas, sourceId }: { canvas: Canvas; sourceId: string }
   }
 
   return {
-    thumbnail: localThumbnail ?? syncThumbnail,
-    isLoading,
+    thumbnail: resolvedThumbnail,
+    isLoading: isLoading || (localThumbnail?.file != null && objectUrl === null),
     error: error !== null && error.name !== 'AbortError' ? error.message : null,
   };
 };

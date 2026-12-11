@@ -19,15 +19,16 @@ async function loadImageFromUrl(source: ImageSource): Promise<HTMLImageElement> 
   }
 
   const src = typeof source === 'string' ? source : URL.createObjectURL(source);
-  img.src = src;
-  await new Promise<void>((resolve, reject) => {
-    img.onload = () => resolve();
-    img.onerror = () => reject(new Error('Failed to load image'));
-  });
-
-  // Nettoyage si ObjectURL
-  if (source instanceof Blob) {
-    URL.revokeObjectURL(src);
+  try {
+    await new Promise<void>((resolve, reject) => {
+      img.onload = () => resolve();
+      img.onerror = () => reject(new Error('Failed to load image'));
+      img.src = src;
+    });
+  } finally {
+    if (typeof source !== 'string') {
+      URL.revokeObjectURL(src);
+    }
   }
 
   return img;

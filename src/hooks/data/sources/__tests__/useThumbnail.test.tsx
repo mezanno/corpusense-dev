@@ -1,70 +1,8 @@
 /**
- * Lot 8 — useThumbnail (cf. docs/roadmap.md, Q11). Le comportement propre du hook
- * est couvert sur le vrai stack du harnais (lot 0) : chemin rapide synchrone des vignettes
- * IIIF distantes (l. 85-91), activation de la requête (l. 81), états loading/success/error
- * de React Query sur le QueryClient du harnais, transformation de réponse pour les sources
- * locales (l. 59-75) et erreur typée `error_no_thumbnail` (l. 53 et 62 — le fichier source
- * est whitelisté `no-restricted-syntax` pour ces deux throws, cf. eslint.config.js:161).
- *
- * Frontières :
- * - le gabarit du lot 8 mentionne un `fetch` stubbé : ce hook ne l'appelle JAMAIS. Son
- *   queryFn ne touche que Dexie réel (via le vrai `useSources` → repository source, sans
- *   `vi.mock` ici, contrairement à `useTileSource.test.tsx` dont les mocks de `../useSources`
- *   et de `CollectionContext` restent tolérés pour ce fichier seul, sans extension — plan).
- *   L'équivalent « réponse d'erreur HTTP / rejet réseau » est donc l'échec du repository
- *   (`!result.ok`, l. 52), produit par une source absente de la base réelle ; le succès est
- *   produit par une source graine. `fetch` reste stubbé en tripwire dans tout le fichier :
- *   l'`afterEach` vérifie qu'aucun test ne l'a appelé (jamais de trafic réseau ici).
- * - handle de fichier local : seul un handle INERTE (`{}`) survit au clonage structurel de
- *   fake-indexeddb (vérifié : un handle à méthodes lève `DataCloneError` dès le `add` du vrai
- *   repository ; en production, IndexedDB clone les vrais handles et leur rend leurs méthodes).
- *   Revenu sans méthodes, le handle fait échouer le vrai `getFile` (`data/utils/canvas.ts`),
- *   qui tombe dans le repli conçu pour les handles périmés : le store zustand réel
- *   `useFSHandleStore`, peuplé par `setState` (API publique du store). C'est là que vit le
- *   faux fonctionnel minimal, fidèle à l'interface FileSystemDirectoryHandle
- *   (`queryPermission`/`requestPermission`/`getFileHandle`→`getFile`) — la frontière API et
- *   rien de plus ; ses compteurs (appels, noms de fichiers demandés) tiennent lieu des
- *   compteurs du stub `fetch` des lots voisins.
- * - `URL.createObjectURL` : jsdom en fournit un vrai (`blob:nodedata:…`) — non stubbé ;
- *   l'URL de vignette est assertée par son préfixe et l'accès fichier par les espions du faux.
- * - Base Dexie réelle réinitialisée par test, QueryClient neuf `retry: false`, aucun délai
- *   artificiel, aucune écriture hors vrais repositories (`seedLocalSource` passe par
- *   `getSourceRepository().add`).
- *
- * Écarts constatés (règle 7 — documentés et remontés, pas corrigés) :
- * - le hook ne désactive PAS le retry lui-même (l. 79-81 ne posent que staleTime, gcTime et
- *   enabled). Le « pas de retry » observé dans cette suite vient du seul client du harnais ;
- *   le client applicatif (`src/App.tsx:29`, `new QueryClient()`) garde le défaut React Query,
- *   soit 3 retries à backoff exponentiel sur un échec de vignette. À remonter. Dans la suite,
- *   l'absence de retry est établie par `state.fetchFailureCount === 1` sur l'entrée d'erreur
- *   (une seule tentative commise) et par un appel de bord fichier unique côté succès.
- * - source locale sans `canvas.thumbnail` explicite : `error_no_thumbnail` systématique
- *   (l. 60-63) — la voie utilisée est `canvas.thumbnail?.[0]?.id`, jamais le chemin dérivé de
- *   l'image par le repli de la l. 16, même quand le fichier existe dans le dossier. Verrouillé
- *   tel quel (test « source locale sans thumbnail explicite »).
- * - une requête désactivée (canvas ou sourceId manquant, l. 81) ne lève ni erreur ni loading :
- *   le hook renvoie silencieusement la résolution synchrone (describe « activation ») — aucun
- *   signal d'anomalie n'est possible pour l'appelant ; caractérisé, pas légitimé.
- *
- * Branches inatteignables sans délai artificiel ou contorsion hors API publique, justifiées :
- * - l. 42-44 et 65-67 : les gardes `signal.aborted` avant le premier `await` et entre la
- *   détermination du chemin local et l'appel à `getLocalObjectUrl` ne sont atteignables que
- *   si l'annulation tombe dans la fenêtre d'un microtask ; seule la garde du milieu
- *   (l. 48-50, après la lecture repository) est déclenchable de façon déterministe
- *   (annulation au démontage pendant la lecture Dexie — test « démontage ») ; les deux autres
- *   sont du repli défensif à sémantique identique, non re-testées ;
- * - l. 96, filtre `error.name !== 'AbortError'` : React Query ne commet jamais un fetch
- *   annulé comme erreur (le test « démontage » montre en cache status `pending` et error
- *   `null`) — le filtre est inerte par l'API publique, verrouillé comme tel ;
- * - l. 57, côté droit de `syncThumbnail ?? []` : l'opérande gauche est toujours un tableau
- *   (construction l. 16) — code mort ;
- * - l. 80 `gcTime` : ramasse-miettes du cache sans observateur, non observable sans timers
- *   factices ni QueryClient partagé entre tests (interdit par le harnais).
- *
- * Couverture mesurée (vitest --coverage, périmètre useThumbnail.tsx seul) : 93,33 % lignes
- * et énoncés, 89,65 % branches, 100 % fonctions ; non couvert : l. 43 et 66 exactement, les
- * deux gardes `signal.aborted` défensives justifiées ci-dessus. Toutes les lignes
- * atteignables par l'API publique du hook (l. 15-97) sont exercées.
+ * Tests du hook sur le harnais réel : repository Dexie, QueryClient et providers.
+ * Les handles sont simulés à la frontière File System Access : fake-indexeddb ne
+ * clone pas leurs méthodes, donc getFile utilise le repli du store de handles.
+ * Les courses et la propriété des URL sont couvertes dans localObjectUrls.test.tsx.
  */
 import canvasWithImage from '@/__tests__/canvasWithImage.json';
 import manifestFixture from '@/__tests__/manifest.json';
@@ -408,19 +346,14 @@ describe('useThumbnail — source locale', () => {
     expect(result.current.thumbnail[0]?.id).toMatch(/^blob:/);
   });
 
-  it('révocation des URLs objet par openCollection : la vignette est rechargée, jamais resservie morte', async () => {
-    // Le provider CollectionContext révoque ses URLs objet à chaque ouverture de collection.
-    // Le cache react-query de ce hook (staleTime 10 min) détient la CHAÎNE de l'URL révoquée :
-    // sans invalidation, les galeries de sources locales (CollectionInspectorGalleryItemContent,
-    // ManifestCanvasGalleryItem) rendraient indéfiniment une image morte. L'invalideur est le
-    // compteur de génération localUrlRevision, porté par la queryKey (une identité de fonction
-    // dans une clé se hache en null et ne change rien — mécanique vérifiée en lot 8).
+  it('les changements de collection ne révoquent pas une vignette encore affichée', async () => {
+    const revoke = vi.spyOn(URL, 'revokeObjectURL');
     const handle = makeFakeDirectoryHandle('dossier', ['page-001.png']);
     registerLocalHandles(handle);
     const sourceId = await seedLocalSource('dossier');
     const canvas = canvasWithLocalThumbnail('dossier/page-001.png');
 
-    const { result, queryClient } = renderHookWithHarness(() => ({
+    const { result, queryClient, unmount } = renderHookWithHarness(() => ({
       thumb: useThumbnail({ canvas, sourceId }),
       collection: useCollectionContext(),
     }));
@@ -432,15 +365,16 @@ describe('useThumbnail — source locale', () => {
 
     act(() => result.current.collection.openCollection('collection-quelconque'));
 
-    await vi.waitFor(() => {
-      const url = result.current.thumb.thumbnail[0]?.id;
-      expect(url).toMatch(/^blob:/);
-      expect(url).not.toBe(firstUrl);
-    });
+    expect(result.current.thumb.thumbnail[0]?.id).toBe(firstUrl);
+    act(() => result.current.collection.removeFromOpenedCollections('collection-quelconque'));
+    expect(result.current.thumb.thumbnail[0]?.id).toBe(firstUrl);
+    expect(revoke).not.toHaveBeenCalledWith(firstUrl);
     expect(result.current.thumb.error).toBeNull();
-    expect(handle.getFileHandle).toHaveBeenCalledTimes(2);
-    // deux entrées de cache : la clé avec révoquation (URL morte) ne ressert plus rien
-    expect(thumbnailEntries(queryClient.getQueryCache()).length).toBe(2);
+    expect(handle.getFileHandle).toHaveBeenCalledTimes(1);
+    expect(thumbnailEntries(queryClient.getQueryCache()).length).toBe(1);
+    unmount();
+    expect(revoke).toHaveBeenCalledWith(firstUrl);
+    revoke.mockRestore();
   });
 
   it('la queryKey suit sourceId puis le chemin de vignette : chaque clé repart une fois', async () => {
@@ -472,11 +406,8 @@ describe('useThumbnail — source locale', () => {
     );
     expect(result.current.error).toBeNull();
     // La deuxième entrée de cache PROUVE que sourceId participe bien à la clé (l. 32) : une
-    // clé inchangée n'aurait construit qu'une seule entrée. Le fichier lui-même n'est pas
-    // redemandé au bord (chemin identique, et le provider CollectionContext déduplique ses
-    // URL objet par chemin) : c'est la lecture du repository source, pilotée par la clé, qui
-    // est l'effet observable du changement de sourceId.
-    expect(handleA.getFileHandle).toHaveBeenCalledTimes(1);
+    // Chaque source possède sa propre entrée, même pour un chemin identique.
+    expect(handleA.getFileHandle).toHaveBeenCalledTimes(2);
     expect(handleB.getFileHandle).not.toHaveBeenCalled();
 
     // Second volet : le chemin de vignette est aussi dans la clé (l. 35) — un canvas dont
@@ -490,10 +421,7 @@ describe('useThumbnail — source locale', () => {
   });
 
   it('démontée pendant la lecture : la requête s’annule sans erreur et sans effet de bord', async () => {
-    // Annulation React Query au démontage : le signal est abattu de façon synchrone, donc
-    // avant la résolution (en macrotâche) de la lecture Dexie en cours — la garde l. 48-50
-    // coupe queryFn avant l'URL objet. Les gardes l. 42-44 et 65-67 sont justifiées en
-    // en-tête (fenêtres de microtask inatteignables sans délai).
+    // L'annulation intervient avant la résolution de la lecture Dexie.
     const handle = makeFakeDirectoryHandle('dossier', ['page-001.png']);
     registerLocalHandles(handle);
     const sourceId = await seedLocalSource('dossier');

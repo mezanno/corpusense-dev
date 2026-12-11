@@ -18,7 +18,6 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import useTileSource from '../useTileSource';
 
 const getSourceWithContent = vi.fn();
-const getLocalObjectUrl = vi.fn();
 const fetchInfo = vi.fn();
 const info = {
   '@context': 'http://iiif.io/api/image/2/context.json',
@@ -30,10 +29,6 @@ const info = {
 
 vi.mock('../useSources', () => ({
   default: () => ({ getSourceWithContent }),
-}));
-
-vi.mock('@/components/reducers/CollectionContext', () => ({
-  useCollectionContext: () => ({ getLocalObjectUrl }),
 }));
 
 const remoteContent = {
@@ -149,6 +144,15 @@ describe('useTileSource', () => {
 
     await waitFor(() => expect(result.current.error).not.toBeNull());
     expect(result.current.source).toBeNull();
+  });
+
+  it('surfaces a missing image as an error instead of throwing during render', async () => {
+    const consoleError = vi.spyOn(console, 'error').mockImplementation(() => {});
+    const canvas = { id: 'missing-image', type: 'Canvas' } as Canvas;
+    const { result } = renderHook(() => useTileSource({ canvas, sourceId: 'source-1' }));
+    await waitFor(() => expect(result.current.error).not.toBeNull());
+    expect(result.current.source).toBeNull();
+    consoleError.mockRestore();
   });
 
   it('never exposes an empty tile source list: source stays null until resolved', async () => {

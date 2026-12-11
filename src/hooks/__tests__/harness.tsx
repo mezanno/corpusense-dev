@@ -216,6 +216,7 @@ export function createHarnessQueryClient(): QueryClient {
 
 export interface HarnessOptions {
   preloadedState?: Partial<RootState>;
+  reactStrictMode?: boolean;
   /** Provider additionnel (contexte de page…), imbriqué au plus près du hook. */
   wrapper?: (props: { children: ReactNode }) => ReactNode;
 }
@@ -255,7 +256,7 @@ export function renderHookWithHarness<TResult>(hook: () => TResult, options: Har
     </ThemeProvider>
   );
 
-  const rendered = renderHook(hook, { wrapper });
+  const rendered = renderHook(hook, { wrapper, reactStrictMode: options.reactStrictMode });
   return { ...rendered, store, queryClient };
 }
 

@@ -1,11 +1,11 @@
-import { useCollectionContext } from '@/components/reducers/CollectionContext';
-import { getImage } from '@/data/utils/canvas';
+import { getFile, getImage } from '@/data/utils/canvas';
 import { getErrorMessage } from '@/utils/utils';
 import { Canvas, ImageService } from '@iiif/presentation-3';
 import { Cozy } from 'cozy-iiif';
 import { t } from 'i18next';
 import { TileSource } from 'openseadragon';
-import { useEffect, useState } from 'react';
+import { useEffect, useMemo, useState } from 'react';
+import useObjectUrl from './useObjectUrl';
 import useSources from './useSources';
 
 const normalizeIiifIds = (value: unknown): unknown => {
@@ -35,21 +35,37 @@ const fetchIiifInfoJson = async (url: string): Promise<unknown> => {
 };
 
 const useTileSource = ({ canvas, sourceId }: { canvas: Canvas; sourceId: string }) => {
-  const [error, setError] = useState<string | null>(null);
-  // null = pas encore résolu. OpenSeadragon.open([]) est un no-op silencieux :
-  // laisser source à [] monterait un viewer vide sans jamais afficher d'erreur.
-  const [source, setSource] = useState<TileSource[] | null>(null);
+  const key = JSON.stringify([sourceId, canvas.id, canvas.items]);
+  // A return to a previous key is a new request, not the previous result.
+  const generation = useMemo(() => ({}), [key]);
+  const [result, setResult] = useState<{
+    generation: object;
+    source: TileSource[] | null;
+    file: File | null;
+    error: string | null;
+  } | null>(null);
   const { getSourceWithContent } = useSources();
-  const { getLocalObjectUrl } = useCollectionContext();
+  const current = result?.generation === generation ? result : null;
+  const objectUrl = useObjectUrl(current?.file);
 
   useEffect(() => {
+    let active = true;
+    const publish = (value: { source?: TileSource[]; file?: File; error?: string }) => {
+      if (active) {
+        setResult({
+          generation,
+          source: value.source ?? null,
+          file: value.file ?? null,
+          error: value.error ?? null,
+        });
+      }
+    };
     const fetchSource = async () => {
-      setError(null);
-      setSource(null);
       try {
         const sourceWithContentResult = await getSourceWithContent(sourceId);
+        if (!active) return;
         if (!sourceWithContentResult.ok) {
-          setError(t('error_source_not_found'));
+          publish({ error: t('error_source_not_found') });
           return;
         }
         const sourceWithContent = sourceWithContentResult.value;
@@ -58,15 +74,15 @@ const useTileSource = ({ canvas, sourceId }: { canvas: Canvas; sourceId: string 
         if (sourceWithContent.content.type === 'local' && parsedManifest.type === 'manifest') {
           const cozyCanvas = parsedManifest.resource.canvases.find((c) => c.id === canvas.id);
           if (cozyCanvas === undefined) {
-            setError(`Canvas with id ${canvas.id} not found in manifest`);
+            publish({ error: `Canvas with id ${canvas.id} not found in manifest` });
             return;
           }
           const imageUrl = cozyCanvas.getImageURL();
-          const objectUrl = await getLocalObjectUrl(
+          const file = await getFile(
             imageUrl,
             sourceWithContent.content.localFile.outputDirectoryHandle,
           );
-          setSource([{ url: objectUrl, type: 'image' }] as unknown as TileSource[]);
+          publish({ file });
         } else {
           const image = getImage(canvas);
           const service = image?.service?.[0] as ImageService | undefined;
@@ -74,34 +90,47 @@ const useTileSource = ({ canvas, sourceId }: { canvas: Canvas; sourceId: string 
           if (serviceId !== undefined) {
             const infoUrl = `${serviceId.replace(/\/+$/, '')}/info.json`;
             const info = await fetchIiifInfoJson(infoUrl);
-            setSource([info] as unknown as TileSource[]);
+            publish({ source: [info] as unknown as TileSource[] });
           } else if (image?.id !== undefined) {
             // Pas de service IIIF : ouvrir l'image directement (comportement d'avant e09ffca)
             if (image.id.startsWith('http')) {
-              setSource([{ type: 'image', url: image.id }] as unknown as TileSource[]);
+              publish({ source: [{ type: 'image', url: image.id }] as unknown as TileSource[] });
             } else if (sourceWithContent.content.type === 'local') {
-              const objectUrl = await getLocalObjectUrl(
+              const file = await getFile(
                 image.id,
                 sourceWithContent.content.localFile.outputDirectoryHandle,
               );
-              setSource([{ type: 'image', url: objectUrl }] as unknown as TileSource[]);
+              publish({ file });
             } else {
-              setError(t('error_image_not_found'));
+              publish({ error: t('error_image_not_found') });
             }
           } else {
-            setError(t('error_image_not_found'));
+            publish({ error: t('error_image_not_found') });
           }
         }
       } catch (e) {
-        setError(getErrorMessage(e));
-        console.error(e);
+        if (active) {
+          publish({ error: getErrorMessage(e) });
+          console.error(e);
+        }
       }
     };
 
     void fetchSource();
-  }, [canvas.id, sourceId]);
+    return () => {
+      active = false;
+    };
+  }, [generation]);
 
-  return { source, error };
+  const source = useMemo(
+    () =>
+      objectUrl !== null
+        ? ([{ type: 'image', url: objectUrl }] as unknown as TileSource[])
+        : (current?.source ?? null),
+    [objectUrl, current?.source],
+  );
+
+  return { source, error: current?.error ?? null };
 };
 
 export default useTileSource;
