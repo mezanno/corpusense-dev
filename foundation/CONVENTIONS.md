@@ -23,7 +23,7 @@ Tout ce qui est marqué OBSERVED est réellement pratiqué dans le dépôt sourc
 ## Conventions de commits & Git (OBSERVED / INFERRED)
 
 - INFERRED : commits petits, « un commit par port/famille » ; le reformatage n'est pas mélangé aux déplacements structurels (explicité dans la roadmap R7).
-- OBSERVED : branche `develop` intégrée par PR, `main` = stable, branche `gh-pages` pour le site publié ; fourche de développement séparée pour garder un canal stable + un canal de test publics.
+- OBSERVED : branche `develop` intégrée par PR, `main` = stable ; le site publié est déployé directement sur GitHub Pages par le workflow Actions `deploy.yml`, sans branche dédiée (l'ancienne branche `gh-pages` a été supprimée) ; fourche de développement séparée pour garder un canal stable + un canal de test publics.
 - OBSERVED : une PR décrit le besoin et le changement, captures d'écran pour l'UI, lint/tests verts exigés.
 - RECOMMENDED : compléter par des conventions de message de commit conventionnalisées (le source ne les formalise pas) et protection de branches rendant le CI bloquant (roadmap Q3, encore à faire dans le source).
 

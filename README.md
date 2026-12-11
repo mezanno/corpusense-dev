@@ -13,14 +13,12 @@ Application web pour explorer des manifests IIIF, constituer des collections, an
 
 ### Dépôt principal (corpusense)
 
-- main : version stable
+- main : version stable, publiée automatiquement sur GitHub Pages via le workflow Actions `deploy.yml` (sans branche dédiée)
 - develop : branche d'intégration des contributions
-- gh-pages : build statique publié automatiquement depuis develop
 
 ### Fork de développement (corpusense-dev)
 
-- develop : branche de développement
-- gh-pages : build statique publié automatiquement depuis develop
+- develop : branche de développement, publiée automatiquement sur GitHub Pages via le workflow Actions `deploy.yml` (sans branche dédiée)
 
 Cette organisation permet de conserver une version stable et une version d'essai accessibles en ligne.
 
