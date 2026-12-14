@@ -153,6 +153,21 @@ describe('IndexedDBCollectionRepository', () => {
     expect(await repository.exists('missing')).toBe(false);
   });
 
+  it('finds each collection containing a source, independently of repeated canvases', async () => {
+    await repository.add(
+      makeCollection('first', [
+        { canvasId: 'canvas-1', sourceId: 'source-1' },
+        { canvasId: 'canvas-2', sourceId: 'source-1' },
+      ]),
+    );
+    await repository.add(
+      makeCollection('second', [{ canvasId: 'canvas-3', sourceId: 'source-1' }]),
+    );
+    await repository.add(makeCollection('other', [{ canvasId: 'canvas-4', sourceId: 'source-2' }]));
+    expect(await repository.getCollectionIdsBySourceId('source-1')).toEqual(['first', 'second']);
+    expect(await repository.getCollectionIdsBySourceId('missing')).toEqual([]);
+  });
+
   it('resolves canvases through their source and returns typed errors for missing references', async () => {
     const source = await addRemoteSource('source-1', ['canvas-1', 'canvas-2']);
     await repository.add(

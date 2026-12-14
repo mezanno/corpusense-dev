@@ -21,6 +21,20 @@ export class SourceAlreadyInProjectError extends BaseError {
   }
 }
 
+export class PartialSourceDeletionError extends BaseError {
+  readonly deletedIds: readonly string[];
+  readonly notFoundIds: readonly string[];
+
+  constructor(context: { deletedIds: readonly string[]; notFoundIds: readonly string[] }) {
+    super(
+      `Source deletion was partial: ${context.deletedIds.length} deleted, ${context.notFoundIds.length} not found`,
+      { context },
+    );
+    this.deletedIds = [...context.deletedIds];
+    this.notFoundIds = [...context.notFoundIds];
+  }
+}
+
 // Erreurs levées par les command utils (src/data/utils) : elles remontent aux
 // sagas/boundaries qui les capturent et les rapportent. Messages portés par la
 // classe pour rester traduits là où ils étaient affichés tels quels aujourd'hui.

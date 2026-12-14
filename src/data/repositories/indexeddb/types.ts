@@ -36,6 +36,7 @@ import {
 import {
   DBError,
   InvalidImportedDatesError,
+  PartialSourceDeletionError,
   SourceAlreadyInProjectError,
 } from '@/data/utils/errors';
 import { CanvasWithSourceId } from '@/hooks/data/collections/useCollectionContent';
@@ -89,6 +90,7 @@ export interface CollectionRepository {
   getSourceIdsByCollectionId(
     collectionId: string,
   ): Promise<FunctionResult<string[], EntityNotFoundError>>;
+  getCollectionIdsBySourceId(sourceId: string): Promise<string[]>;
   exists(id: string): Promise<boolean>;
 
   create(collectionDTO: CollectionCreateDTO): Promise<FunctionResult<Collection, DBError>>;
@@ -156,6 +158,9 @@ export interface SourceRepository {
   ): Promise<void>;
 
   deleteById(sourceId: string): Promise<FunctionResult<void, NotFoundError>>;
+  deleteByIds(
+    sourceIds: string[],
+  ): Promise<FunctionResult<void, PartialSourceDeletionError>>;
   deleteAll(): Promise<void>;
 
   getPendingMigrationCount(): Promise<number>;

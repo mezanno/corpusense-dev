@@ -36,6 +36,10 @@ export function ManifestCard({
   const { sourceWithContent, usedByCollections } = useSource(source.id);
   const isDarkImage = useIsDarkImage(thumbUrl);
 
+  const handleShowCollections: React.MouseEventHandler<HTMLButtonElement> = (event) => {
+    event.stopPropagation();
+  };
+
   const handleRemoveSource: React.MouseEventHandler<HTMLButtonElement> = (event) => {
     event.stopPropagation();
     const isLocalSource = sourceWithContent?.content.type === 'local';
@@ -138,12 +142,16 @@ export function ManifestCard({
         )}
       </CardContent>
       <CardFooter className='pointer-events-none relative z-20 flex shrink-0 justify-between rounded-b-xl bg-primary p-2'>
-        <div
-          className='pointer-events-auto'
+        <Button
+          type='button'
+          variant='ghost'
+          size='icon'
+          className='pointer-events-auto h-7 w-7 text-info'
+          onClick={handleShowCollections}
           title={t('info_manifest_collections', { count: usedByCollections.length })}
         >
           {usedByCollections.length}
-        </div>
+        </Button>
         <Button
           type='button'
           variant='ghost'

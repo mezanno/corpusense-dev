@@ -346,6 +346,7 @@
   "toast_collection_deleted": "Collection deleted",
   "toast_annotation_saved": "Annotation saved",
   "toast_annotation_deleted": "{{count}} annotation(s) deleted",
+  "toast_source_deleted": "{{count}} source(s) deleted",
   "toast_one_element_added": "An element was added to the collection",
   "toast_multiple_elements_added": "{{count}} elements were added to the collection",
   "toast_duplicate_success": "Duplication completed.",

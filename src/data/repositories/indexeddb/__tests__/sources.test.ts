@@ -1,5 +1,7 @@
 import type { SourceContent, SourceWithContentAndThumbnail } from '@/data/models/source/source';
 import { EntityNotFoundError } from '@/data/repositories/EntityNotFoundError';
+import { PartialSourceDeletionError } from '@/data/utils/errors';
+import { BaseError } from '@/utils/BaseError';
 import { NotFoundError } from '@/utils/NotFoundError';
 import * as imageUtils from '@/utils/images';
 import * as manifestUtils from '@/utils/manifest';
@@ -269,6 +271,102 @@ describe('IndexedDBSourceRepository', () => {
     const missing = await repository.deleteById('missing-source');
     expect(missing.ok).toBe(false);
     expect(missing.ok === false && missing.error).toBeInstanceOf(NotFoundError);
+  });
+
+  it('deletes every existing source when some requested ids are absent', async () => {
+    const first = await repository.add({
+      type: 'remote',
+      name: 'First source',
+      pageCount: 1,
+      thumbnailBlob: new Blob(['first-thumbnail']),
+      manifest: manifest('first-manifest'),
+    });
+    const second = await repository.add({
+      type: 'remote',
+      name: 'Second source',
+      pageCount: 1,
+      thumbnailBlob: new Blob(['second-thumbnail']),
+      manifest: manifest('second-manifest'),
+    });
+    expect(first.ok && second.ok).toBe(true);
+    if (!first.ok || !second.ok) return;
+
+    const result = await repository.deleteByIds([
+      first.value.id,
+      'missing-source',
+      second.value.id,
+    ]);
+
+    expect(result.ok).toBe(false);
+    if (result.ok) return;
+    expect(result.error).toBeInstanceOf(PartialSourceDeletionError);
+    expect(result.error.deletedIds).toEqual([first.value.id, second.value.id]);
+    expect(result.error.notFoundIds).toEqual(['missing-source']);
+    expect(await db.sources.count()).toBe(0);
+    expect(await db.sourceContents.count()).toBe(0);
+    expect(await db.storedBlobs.count()).toBe(0);
+    const onlyMissing = await repository.deleteByIds(['another-missing-source']);
+    expect(onlyMissing.ok).toBe(false);
+    if (onlyMissing.ok) return;
+    expect(onlyMissing.error).toBeInstanceOf(PartialSourceDeletionError);
+    expect(onlyMissing.error.deletedIds).toEqual([]);
+    expect(onlyMissing.error.notFoundIds).toEqual(['another-missing-source']);
+  });
+
+  it('deletes only the requested sources and their contents and thumbnails', async () => {
+    const first = await repository.add({
+      type: 'remote',
+      name: 'First',
+      pageCount: 1,
+      thumbnailBlob: new Blob(['first']),
+      manifest: manifest('first'),
+    });
+    const second = await repository.add({
+      type: 'remote',
+      name: 'Second',
+      pageCount: 1,
+      thumbnailBlob: new Blob(['second']),
+      manifest: manifest('second'),
+    });
+    if (!first.ok) throw first.error;
+    if (!second.ok) throw second.error;
+
+    expect(await repository.deleteByIds([first.value.id, first.value.id])).toEqual({
+      ok: true,
+      value: undefined,
+    });
+    expect((await repository.getById(first.value.id)).ok).toBe(false);
+    expect((await repository.getContentById(first.value.id)).ok).toBe(false);
+    expect((await repository.getBlob(first.value.thumbnailBlobId)).ok).toBe(false);
+    expect((await repository.getById(second.value.id)).ok).toBe(true);
+    expect((await repository.getContentById(second.value.id)).ok).toBe(true);
+    expect((await repository.getBlob(second.value.thumbnailBlobId)).ok).toBe(true);
+    expect(await repository.deleteByIds([])).toEqual({ ok: true, value: undefined });
+  });
+
+  it('rolls back the entire batch if deleting source content fails', async () => {
+    const added = await repository.add({
+      type: 'remote',
+      name: 'Source',
+      pageCount: 1,
+      thumbnailBlob: new Blob(['thumbnail']),
+      manifest: manifest('rollback'),
+    });
+    if (!added.ok) throw added.error;
+    const failDeletion = () => {
+      throw new BaseError('content deletion failed');
+    };
+    db.sourceContents.hook('deleting', failDeletion);
+    try {
+      await expect(repository.deleteByIds([added.value.id])).rejects.toThrow(
+        'content deletion failed',
+      );
+    } finally {
+      db.sourceContents.hook('deleting').unsubscribe(failDeletion);
+    }
+    expect((await repository.getById(added.value.id)).ok).toBe(true);
+    expect((await repository.getContentById(added.value.id)).ok).toBe(true);
+    expect((await repository.getBlob(added.value.thumbnailBlobId)).ok).toBe(true);
   });
 
   it('reports a missing thumbnail when reading a joined source and deletes all source data', async () => {

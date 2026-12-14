@@ -56,7 +56,7 @@ describe('état initial des listes live', () => {
     // et ils peuvent diverger au même instant, preuve de listes suivies
     // séparément.
     vi.mocked(useLiveQuery).mockReturnValueOnce([]).mockReturnValueOnce(undefined);
-    const { result, rerender } = renderHook(() => useLiveSources());
+    const { result, rerender } = renderHook(() => useLiveSources(), { wrapper });
     expect(result.current.isLoadingRemoteSources).toBe(false);
     expect(result.current.isLoadingLocalSources).toBe(true);
     expect(result.current.remoteSources).toEqual([]);

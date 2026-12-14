@@ -113,6 +113,13 @@ export class IndexedDBCollectionRepository implements CollectionRepository {
     });
   }
 
+  async getCollectionIdsBySourceId(sourceId: string): Promise<string[]> {
+    const contents = await db.collectionContents.toArray();
+    return contents
+      .filter((content) => content.content.some((element) => element.sourceId === sourceId))
+      .map((content) => content.id);
+  }
+
   async exists(id: string): Promise<boolean> {
     const count = await db.collections.where('id').equals(id).count();
     return count > 0;

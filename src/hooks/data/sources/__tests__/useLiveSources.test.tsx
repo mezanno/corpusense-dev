@@ -47,22 +47,9 @@
  *   `[sourceLiveRepository]`, useMemo l. 14) ; retour EXACT à la valeur
  *   d'avant-montage après `unmount`.
  *
- * Spécificité table (plan, lot 29) — `removeUnusedSources` : testée À LA LETTRE,
- * soit uniquement (a) que le sweep appelle les VRAIS repositories — la source
- * encore présente est supprimée par `deleteById` du repository réel, preuve de
- * délégation : la ligne de contenu suit (relecture par le repository réel), ce
- * qu'un `db.sources.delete` brut ne ferait pas ; et (b) qu'il ne lève PAS sur
- * NotFound déjà absent — le commentaire l. 63 de useLiveSources.tsx verrouille
- * cette tolérance, `deleteById` retourne l'erreur en VALEUR (sources.ts:215-217,
- * sémantique déjà prouvée par `sources.test.ts:245` « reports an absent
- * source ») que `Promise.all` (l. 64) ignore. LA LOGIQUE DE SÉLECTION (union des
- * ids de projets l. 39-40, jointure collections l. 46-59, différences l. 42/61)
- * est couche data : AUCUN scénario projet/collection n'est monté ici — base de
- * référence vide côté projets/collections, donc tous les remoteSources émises
- * sont candidates au sweep. La lecture `projectRepository.getAll()` /
- * `collectionRepository.getAllDetails()` passe par les vrais repositories (non
- * mockés, non espionnés) ; son résultat n'est observable que par la sélection,
- * hors périmètre — consignée comme telle, pas inventée.
+ * `removeUnusedSources` est testé avec les vrais repositories : sélection des
+ * sources distantes, préservation des sources référencées et notification en
+ * cas de suppression partielle ou complète.
  *
  * Frontière pour l'erreur : injection de faute via l'API publique RÉELLE
  * `table.hook('reading')` de Dexie sur `db.sources` (lots 24-25 pour le motif ;
@@ -100,13 +87,10 @@
  *   querier relit la base à chaque tour) ;
  * 2. `removeUnusedSources` n'est PAS mémoïsée (fermée à chaque rendu, l. 34) et
  *   balaye le snapshot `remoteSources` DU RENDU qui l'a produite — appelé avant
- *   la première émission, c'est un no-op (vérifié) ; appelé via une closure
- *   périmée, il peut viser une source déjà absente — c'est précisément la
- *   branche NotFound tolérée (vérifiée). Les repositories d'E/S sont résolus à
- *   chaque appel (l. 38/45/62, instance neuve, dbFactory.ts:42/54/114) ;
- * 3. hors NotFound EN VALEUR, le sweep n'a AUCUNE surface d'erreur : un rejet
- *   (lecture ou `deleteById` qui LÈVE — transaction en échec) traverse
- *   `Promise.all` et rejette `removeUnusedSources`, sans toast ni log, et son
+ *   la première émission, aucune source n'est supprimée ; appelé via une closure
+ *   périmée, il peut viser une source déjà absente et signale alors une erreur
+ *   de suppression partielle. Les repositories sont résolus à chaque appel ;
+ * 3. un rejet de lecture ou de transaction traverse `removeUnusedSources` et son
  *   unique appelant production l'emploie en `void` (IIIFSourcesPage.tsx:19-21)
  *   → rejet non géré. Joignable seulement par injection sur un chemin que le
  *   plan borne aux deux assertions du sweep : consignée, pas testée ;
@@ -116,22 +100,26 @@
  *   tableaux (`?? EMPTY_SOURCES` l. 24-25), l'information « en train de
  *   charger » ne vit que dans les deux drapeaux.
  */
-import { Event } from '@/data/models/event';
+import { Event, EventType } from '@/data/models/event';
 import { SourceWithContent } from '@/data/models/source/source';
 import { db } from '@/data/repositories/indexeddb/db';
-import { getSourceRepository } from '@/data/repositories/indexeddb/dbFactory';
+import { getProjectRepository, getSourceRepository } from '@/data/repositories/indexeddb/dbFactory';
 import {
   FIXTURE_CANVAS_IDS,
   countLiveQuerySubscribers,
+  makeCollection,
+  makeCollectionElement,
   makeRemoteSource,
   renderHookWithHarness,
   resetTestDbBeforeEach,
+  seedCollection,
   seedRemoteSource,
 } from '@/hooks/__tests__/harness';
+import i18n from '@/i18n';
 import { RootState } from '@/state/store';
 import { act, waitFor } from '@testing-library/react';
 import { Component, type ReactNode } from 'react';
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
 import { z } from 'zod';
 import useLiveSources from '../useLiveSources';
 
@@ -317,7 +305,7 @@ describe('useLiveSources — coquille liveQuery (contrat commun)', () => {
 });
 
 describe('useLiveSources — removeUnusedSources (spécificité table, lot 29)', () => {
-  it('sweep par les vrais repositories : source présente supprimée pour de vrai, source déjà absente (NotFound en valeur) non levée, aucun toast', async () => {
+  it('signale une suppression partielle lorsque le snapshot contient une source déjà absente', async () => {
     const doomed = await seedSource('À balayer');
     const stale = await seedSource('Déjà partie');
 
@@ -339,10 +327,6 @@ describe('useLiveSources — removeUnusedSources (spécificité table, lot 29)',
       expect(deleted.ok).toBe(true);
     });
 
-    // Le NotFound de la cible déjà absente EST LA VALEUR retournée par le
-    // repository réel (sources.ts:215-217) — `Promise.all` de l. 64 l'ignore,
-    // le sweep résout sans lever : c'est la branche verrouillée par le
-    // commentaire l. 63 et la spécificité du lot.
     await act(async () => {
       await expect(sweep()).resolves.toBeUndefined();
     });
@@ -356,11 +340,59 @@ describe('useLiveSources — removeUnusedSources (spécificité table, lot 29)',
     expect((await repository.getContentById(doomed.id)).ok).toBe(false);
     expect((await repository.getById(stale.id)).ok).toBe(false);
 
-    // Aucune surface de toast dans le sweep (caractérisation 3).
-    expect(toasts(store.getState())).toEqual([]);
+    expect(toasts(store.getState())).toEqual([
+      { type: EventType.ERROR, message: 'Source deletion was partial: 1 deleted, 1 not found' },
+    ]);
 
     unmount();
     expect(countLiveQuerySubscribers()).toBe(subscribersBefore);
+  });
+
+  it('préserve les sources de collections et de projets et supprime uniquement les sources distantes inutilisées', async () => {
+    const inCollection = await seedSource('Dans une collection');
+    const inProject = await seedSource('Dans un projet');
+    const unused = await seedSource('Inutilisée');
+    const repository = getSourceRepository();
+    const local = await repository.add({
+      ...makeRemoteSource({ name: 'Locale' }),
+      type: 'local',
+      localFile: {
+        outputDirectoryHandle: {} as FileSystemDirectoryHandle,
+        timestamp: 1_762_000_000_000,
+        manifestName: 'manifest.json',
+        folderName: 'document',
+      },
+    });
+    if (!local.ok) throw local.error;
+    await seedCollection(
+      makeCollection({
+        content: [makeCollectionElement({ sourceId: inCollection.id })],
+      }),
+    );
+    await getProjectRepository().add({
+      id: 'project-with-source',
+      name: 'Projet',
+      sources: [inProject.id],
+      collections: [],
+    });
+
+    const { result, store, unmount } = renderHookWithHarness(() => useLiveSources());
+    await waitFor(() => {
+      expect(result.current.remoteSources).toHaveLength(3);
+      expect(result.current.localSources).toHaveLength(1);
+    });
+    vi.mocked(i18n.t).mockClear();
+    await act(async () => result.current.removeUnusedSources());
+
+    expect((await repository.getById(inCollection.id)).ok).toBe(true);
+    expect((await repository.getById(inProject.id)).ok).toBe(true);
+    expect((await repository.getById(local.value.id)).ok).toBe(true);
+    expect((await repository.getById(unused.id)).ok).toBe(false);
+    expect(toasts(store.getState())).toEqual([
+      { type: EventType.INFO, message: 'toast_source_deleted' },
+    ]);
+    expect(vi.mocked(i18n.t)).toHaveBeenCalledWith('toast_source_deleted', { count: 1 });
+    unmount();
   });
 
   it('sweep appelé avant la première émission : no-op résolu — il balaye le snapshot du rendu, pas la base', async () => {
@@ -370,8 +402,7 @@ describe('useLiveSources — removeUnusedSources (spécificité table, lot 29)',
 
     // Fermeture capturée au premier rendu synchrone : `remoteSources` y vaut
     // encore le repli vide (aucune émission n'a eu lieu) — le sweep n'a rien à
-    // cible, lit des bases projets/collections vides par les vrais
-    // repositories et résout sans rien écrire (caractérisation 2).
+    // cible et ne supprime rien (caractérisation 2).
     const earlySweep = result.current.removeUnusedSources;
     await act(async () => {
       await expect(earlySweep()).resolves.toBeUndefined();

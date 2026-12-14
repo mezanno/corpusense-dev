@@ -6,7 +6,7 @@ import {
   StoredBlob,
 } from '@/data/models/source/source';
 import { AddSourceDTO } from '@/data/models/source/source.dto';
-import { DBError } from '@/data/utils/errors';
+import { DBError, PartialSourceDeletionError } from '@/data/utils/errors';
 import { extractCanvasById, getThumbnailBlob } from '@/data/utils/manifest';
 import { FunctionResult } from '@/utils/functionResult';
 import { base64ToBlob, blobToBase64 } from '@/utils/images';
@@ -246,6 +246,26 @@ export class IndexedDBSourceRepository implements SourceRepository {
       await db.storedBlobs.delete(source.thumbnailBlobId);
       await db.sources.delete(sourceId);
       await db.sourceContents.delete(sourceId);
+      return FunctionResult.ok(undefined);
+    });
+  }
+
+  async deleteByIds(
+    sourceIds: string[],
+  ): Promise<FunctionResult<void, PartialSourceDeletionError>> {
+    return await db.transaction('rw', db.storedBlobs, db.sources, db.sourceContents, async () => {
+      const sources = await db.sources.bulkGet(sourceIds);
+      const deletedIds = [...new Set(sourceIds.filter((_, index) => sources[index] !== undefined))];
+      const notFoundIds = [...new Set(sourceIds.filter((_, index) => sources[index] === undefined))];
+      const thumbnailBlobIds = sources
+        .filter((source): source is Source => source !== undefined)
+        .map((source) => source.thumbnailBlobId);
+      await db.storedBlobs.bulkDelete(thumbnailBlobIds);
+      await db.sources.bulkDelete(sourceIds);
+      await db.sourceContents.bulkDelete(sourceIds);
+      if (notFoundIds.length > 0) {
+        return FunctionResult.err(new PartialSourceDeletionError({ deletedIds, notFoundIds }));
+      }
       return FunctionResult.ok(undefined);
     });
   }
