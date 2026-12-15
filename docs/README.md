@@ -25,6 +25,7 @@ Règle : rien de technique ou d'interne dans `public/doc/` (c'est un répertoire
 | [DECISIONS.md](./DECISIONS.md)                                     | Journal des décisions d'architecture (ADR) — le « pourquoi », avec déclencheurs de réouverture.                                        |
 | [securite.md](./securite.md)                                       | Registre de sécurité vivant (menaces assumées, points ouverts vérifiés, priorités).                                                    |
 | [roadmap.md](./roadmap.md)                                         | Avancement et travail restant : R1, R6 et R7 livrés ; R2, R4–R5 ouverts ; qualité/outillage Q1–Q12.                                    |
+| [roadmap-issues.md](./roadmap-issues.md)                           | Bilan et plan d'exécution des issues GitHub, y compris les issues fermées à vérifier.                                                  |
 | [audit-tests-2026-11-19.md](./audit-tests-2026-11-19.md)           | Audit de la suite de tests (constats TA-\*, matrice de couverture, plan priorisé) — référence tant que ses constats restent ouverts.   |
 | [foundation/FOUNDATION.md](../foundation/FOUNDATION.md)            | Point d'entrée des fondations destinées à un nouveau projet ; les constats sur CorpuSense sont historiques.                            |
 
