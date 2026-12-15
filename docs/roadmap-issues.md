@@ -24,7 +24,7 @@ Les issues fermées ci-dessous restent hors de cet ordre ; leurs fiches mentionn
 - **#30 fermée** : un contrôle HTTP ponctuel du 15 décembre 2026 retourne 404 pour le lien direct annoncé à la clôture, alors que la racine répond 200. Reproduire sur le navigateur et l'hébergement effectif avant de choisir un correctif ; la navigation interne ne prouve pas l'accès direct.
 - **#11 fermée** : le découpage par page et le report optionnel de valeurs structurées existent, mais le code examiné ne transmet pas la fin du texte de la page précédente. Confirmer si l'alternative livrée répond au besoin.
 - **#41 et #28** : l'accès externe dépend des fournisseurs. Le contrôle ponctuel de #41 ne reproduit pas l'échec, tandis que la documentation BnF de #28 était inaccessible depuis l'environnement d'analyse ; aucune solution ni contrat externe ne doit être présumé.
-- **#4** : reproduit à l'exécution et verrouillé par un test de caractérisation (`src/hooks/data/collections/__tests__/localSourcesExportImport.test.tsx`) ; le contrat de résolution (ZIP versionné avec octets référencés, restauration sur disque par collection, tout-ou-rien) est spécifié dans [plan-issue-4.md](./plan-issue-4.md). Reste à implémenter.
+- **#4** : reproduit à l'exécution et verrouillé par un test de caractérisation (`src/hooks/data/collections/__tests__/localSourcesExportImport.test.tsx`) ; le contrat de résolution (ZIP versionné avec octets référencés, restauration sur disque par collection, tout-ou-rien) est spécifié dans [plan-issue-4.md](./plan-issue-4.md) et découpé en sessions autonomes dans [lots-issue-4.md](./lots-issue-4.md).
 
 ## Issues ouvertes
 

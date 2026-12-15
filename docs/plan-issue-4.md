@@ -6,7 +6,8 @@
 > `src/hooks/data/collections/__tests__/localSourcesExportImport.test.tsx`
 > (règle 7 de `developpement.md` : documenté, pas corrigé). Ce document décrit ce
 > qu'il faut construire ; le test sera inversé vers le nouveau contrat au moment
-> de l'implémentation.
+> de l'implémentation, découpée en sessions autonomes dans
+> [lots-issue-4.md](./lots-issue-4.md).
 
 ## 1. Diagnostic verrouillé
 
