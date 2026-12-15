@@ -25,6 +25,7 @@ import UploadSourceForm, {
 } from '@/components/common/forms/UploadSourceForm';
 import ModelPreview from '@/components/features/models/ModelPreview';
 import ModelUsageList from '@/components/features/models/ModelUsageList';
+import SourceUsageList from '@/components/features/storage/SourceUsageList';
 import { useAlertDialogContext } from '@/components/reducers/useAlertDialogContext';
 import { CollectionDetails } from '@/data/models/collection/collection';
 import { DataModel } from '@/data/models/dataModel/dataModel';
@@ -427,7 +428,15 @@ const useDialog = () => {
     });
   };
 
-  return { openForm, openModelPreviewDialog, openModelUsageList };
+  const openSourceUsageList = (collectionIds: string[]) => {
+    openDialog({
+      title: t('title_source_usage'),
+      description: t('info_source_usage'),
+      children: <SourceUsageList collectionIds={collectionIds} />,
+    });
+  };
+
+  return { openForm, openModelPreviewDialog, openModelUsageList, openSourceUsageList };
 };
 
 export default useDialog;

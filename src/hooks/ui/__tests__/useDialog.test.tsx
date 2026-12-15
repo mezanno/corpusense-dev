@@ -5,7 +5,12 @@ import { DataModel } from '@/data/models/dataModel/dataModel';
 import { LLMProfile } from '@/data/models/LLMProfile';
 import { Source, SourceWithContent } from '@/data/models/source/source';
 import { Worker, WorkerStatus } from '@/data/models/worker/worker';
-import { makeCollection, resetTestDbBeforeEach, seedCollection } from '@/hooks/__tests__/harness';
+import {
+  makeCollection,
+  makeCollectionElement,
+  resetTestDbBeforeEach,
+  seedCollection,
+} from '@/hooks/__tests__/harness';
 import useDialog from '@/hooks/ui/useDialog';
 import { initializePluginRegistries } from '@/state/sagas/plugins/registry';
 import { fireEvent, screen, within } from '@testing-library/react';
@@ -22,10 +27,11 @@ import { beforeAll, describe, expect, it, vi } from 'vitest';
 //
 // Lot 21 : les entrées du registre encore jamais ouvertes sont rendues avec leurs
 // VRAIS composants de formulaire (aucun bouchon ajouté) sur le stack réel — base
-// Dexie réinitialisée par `resetTestDbBeforeEach` — et les deux dialogues de
-// contenu (`openModelPreviewDialog`, `openModelUsageList`) sont vérifiés par le
-// rendu attendu de leur contenu : vue du schéma généré, collections filtrées par
-// `modelId` après écriture par le vrai repository. Ces deux-là rendent via
+// Dexie réinitialisée par `resetTestDbBeforeEach` — et les dialogues de
+// contenu (`openModelPreviewDialog`, `openModelUsageList`, `openSourceUsageList`)
+// sont vérifiés par le rendu attendu de leur contenu : vue du schéma généré,
+// collections filtrées par `modelId` après écriture par le vrai repository, liste
+// des collections citées par les identifiants passés. Ces dialogues rendent via
 // `renderWithProviders`, dont l'ordre des providers est celui de la production
 // depuis le lot 41 (routeur au-dessus de tout) — la reconstruction locale de cet
 // ordre faite aux lots 20-21 est devenue caduque et a été supprimée avec elle.
@@ -412,16 +418,24 @@ const CatalogHarness = () => {
   );
 };
 
-// Harness des dialogues de contenu : `openModelPreviewDialog` et
-// `openModelUsageList` n'ont pas de contrat promesse — seul le dialogue ouvert
-// (titre, description, contenu résolu depuis le modèle passé) est observable.
-const ContentDialogsHarness = () => {
-  const { openModelPreviewDialog, openModelUsageList } = useDialog();
+// Harness des dialogues de contenu : `openModelPreviewDialog`, `openModelUsageList`
+// et `openSourceUsageList` n'ont pas de contrat promesse — seul le dialogue ouvert
+// (titre, description, contenu résolu depuis le modèle ou les identifiants passés)
+// est observable.
+const COLLECTION_USING_SOURCE = 'collection-avec-la-source';
+
+const ContentDialogsHarness = ({
+  sourceCollectionIds = [COLLECTION_USING_SOURCE, 'collection-absente'],
+}: {
+  sourceCollectionIds?: string[];
+} = {}) => {
+  const { openModelPreviewDialog, openModelUsageList, openSourceUsageList } = useDialog();
 
   return (
     <>
       <button onClick={() => openModelPreviewDialog(TEST_MODEL)}>Preview model</button>
       <button onClick={() => openModelUsageList(TEST_MODEL)}>Show model usage</button>
+      <button onClick={() => openSourceUsageList(sourceCollectionIds)}>Show source usage</button>
     </>
   );
 };
@@ -698,6 +712,51 @@ describe('useDialog', () => {
 
       await user.click(within(dialog).getByRole('button', { name: 'btn_cancel' }));
       expect(screen.queryByRole('alertdialog')).not.toBeInTheDocument();
+    });
+
+    it('lists the collections referenced by the given ids, read from the real database', async () => {
+      const user = userEvent.setup();
+      await seedCollection(
+        makeCollection({
+          id: COLLECTION_USING_SOURCE,
+          name: 'Collection avec la source',
+          content: [makeCollectionElement({ sourceId: 'source-1' })],
+        }),
+      );
+      await seedCollection(makeCollection({ name: 'Collection hors liste' }));
+      renderWithProviders(<ContentDialogsHarness />);
+
+      await user.click(screen.getByRole('button', { name: 'Show source usage' }));
+
+      const dialog = screen.getByRole('alertdialog');
+      expect(
+        within(dialog).getByRole('heading', { name: 'title_source_usage' }),
+      ).toBeInTheDocument();
+      expect(within(dialog).getByText('info_source_usage')).toBeInTheDocument();
+      // Les identifiants sont bien transmis à la liste : seule la collection nommée
+      // apparaît — l'identifiant inconnu ne rend pas d'entrée, la collection non
+      // listée reste hors dialogue.
+      expect(await within(dialog).findByText('Collection avec la source')).toBeInTheDocument();
+      expect(within(dialog).getAllByRole('listitem')).toHaveLength(1);
+      expect(within(dialog).queryByText('Collection hors liste')).not.toBeInTheDocument();
+
+      // Choisir une collection ferme le dialogue et ouvre l'inspecteur correspondant.
+      await user.click(within(dialog).getByRole('button', { name: 'Collection avec la source' }));
+      expect(screen.queryByRole('alertdialog')).not.toBeInTheDocument();
+    });
+
+    it('says so when none of the given ids names an existing collection', async () => {
+      const user = userEvent.setup();
+      await seedCollection(makeCollection({ name: 'Collection hors liste' }));
+      renderWithProviders(<ContentDialogsHarness sourceCollectionIds={['collection-absente']} />);
+
+      await user.click(screen.getByRole('button', { name: 'Show source usage' }));
+
+      const dialog = screen.getByRole('alertdialog');
+      // `isLoading` est retombé (la base réelle a rendu sa première valeur) : le
+      // dialogue affiche l'état vide plutôt que rien.
+      expect(await within(dialog).findByText('info_source_not_used')).toBeInTheDocument();
+      expect(within(dialog).queryByText('Collection hors liste')).not.toBeInTheDocument();
     });
   });
 });

@@ -30,7 +30,7 @@ export function ManifestCard({
 }: ManifestCardProps) {
   const { t } = useTranslation();
   const { openDialog } = useAlertDialogContext();
-  const { openForm } = useDialog();
+  const { openForm, openSourceUsageList } = useDialog();
   const { removeSourceFromLibrary } = useSources();
   const { thumbUrl } = useBlob(source.thumbnailBlobId);
   const { sourceWithContent, usedByCollections } = useSource(source.id);
@@ -38,6 +38,7 @@ export function ManifestCard({
 
   const handleShowCollections: React.MouseEventHandler<HTMLButtonElement> = (event) => {
     event.stopPropagation();
+    openSourceUsageList(usedByCollections);
   };
 
   const handleRemoveSource: React.MouseEventHandler<HTMLButtonElement> = (event) => {
