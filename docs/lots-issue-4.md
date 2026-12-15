@@ -225,15 +225,28 @@ marqueur non documenté.
 
 ## Avancement
 
-| Lot | Statut  | Session de réalisation |
-| --- | ------- | ---------------------- |
-| 0   | à faire | —                      |
-| 1   | à faire | —                      |
-| 2   | à faire | —                      |
-| 3   | à faire | —                      |
-| 4   | à faire | —                      |
-| 5   | à faire | —                      |
+| Lot | Statut  | Session de réalisation                                                    |
+| --- | ------- | ------------------------------------------------------------------------- |
+| 0   | fait    | 2026-12-15 (cette session — schémas v1, aucun changement de comportement) |
+| 1   | à faire | —                                                                         |
+| 2   | à faire | —                                                                         |
+| 3   | à faire | —                                                                         |
+| 4   | à faire | —                                                                         |
+| 5   | à faire | —                                                                         |
 
 ## Écarts
 
-(rien consigné à ce jour)
+- **Lot 0 — aménagements de typage (aucun blocage, aucun changement de
+  comportement)** :
+  - `ExportedCollectionSchema.sources` accepte l'union _persisté | transféré_
+    plutôt que le seul transféré : les fabrications des tests des lots 1–3
+    historiques (`useCollectionIO.test.tsx`, `useCollectionImporter.test.tsx`)
+    sont typées par la forme persistée et servent de garde-fous v0 — la carte
+    « Vérifier » exige de les garder intacts et verts, le schéma devait donc
+    rester un sur-ensemble valide. Depuis un JSON, la branche persistée n'ouvre
+    que la voie distante (une poignée sérialisée `{}` est rejetée par les deux
+    branches), donc pas de différence atteignable à l'exécution.
+  - Un cast **de typage uniquement** (`as SourceWithContentAndThumbnail`) a été
+    posé dans `useCollectionImporter.tsx` à l'appel de
+    `addSourceWithContentAndThumbnail`, le temps que l'import consomme
+    réellement la forme transférée (lot 2, qui réécrira cette zone).

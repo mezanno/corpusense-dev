@@ -4,7 +4,12 @@ import { CollectionElementSchema, LegacyCollectionElementSchema } from '../colle
 import { DataModelSchema } from '../dataModel/dataModel';
 import { ObjectWithStringIdSchema } from '../objectWithStringId';
 import { ImportedResultSchema } from '../result/result';
-import { SourceWithContentAndThumbnailSchema } from '../source/source';
+import {
+  SourceWithContentAndThumbnail,
+  SourceWithContentAndThumbnailSchema,
+  TransferredSourceWithContentAndThumbnail,
+  TransferredSourceWithContentAndThumbnailSchema,
+} from '../source/source';
 import { TagSchema } from '../tag/tag';
 import { TimeStampSchema } from '../timeStampSchema';
 import { WorkerSchema } from '../worker/worker';
@@ -31,14 +36,31 @@ export const CollectionSchema = CollectionDetailsSchema.extend(CollectionContent
 
 export type Collection = z.infer<typeof CollectionSchema>;
 
+// Issue #4 (plan §3) : source telle qu'elle voyage dans le JSON d'export.
+// Soit la forme persistée (v0 : seule la branche distante est atteignable
+// depuis un JSON, la poignée locale ne se sérialise pas), soit la forme
+// transférée (v1 : locale sans poignée, avec `files[]`). L'annotation explicite
+// évite d'inliniser l'union des deux branches IIIF/locale dans le type de la
+// collection exportée (TS7056).
+export type ExportedSource =
+  | SourceWithContentAndThumbnail
+  | TransferredSourceWithContentAndThumbnail;
+
+const ExportedSourceSchema: z.ZodType<ExportedSource> = z.union([
+  SourceWithContentAndThumbnailSchema,
+  TransferredSourceWithContentAndThumbnailSchema,
+]);
+
 export const ExportedCollectionSchema = z.object({
   collection: CollectionSchema,
-  sources: z.array(SourceWithContentAndThumbnailSchema),
+  sources: z.array(ExportedSourceSchema),
   tags: z.array(TagSchema).optional(),
   annotations: z.array(z.custom<AnnotationDTO>()).optional(),
   model: DataModelSchema.optional(),
   workers: z.array(WorkerSchema).optional(),
   results: z.array(ImportedResultSchema).optional(),
+  // Absent = v0 (format historique) ; v1 porte 1 (plan §3).
+  formatVersion: z.number().int().optional(),
 });
 
 export type ExportedCollection = z.infer<typeof ExportedCollectionSchema>;

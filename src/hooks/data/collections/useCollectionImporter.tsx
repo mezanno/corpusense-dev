@@ -5,7 +5,7 @@ import {
   LegacyExportedCollection,
   LegacyExportedCollectionSchema,
 } from '@/data/models/collection/collection';
-import { SourceWithContent } from '@/data/models/source/source';
+import { SourceWithContent, SourceWithContentAndThumbnail } from '@/data/models/source/source';
 import {
   getAnnotationRepository,
   getCollectionRepository,
@@ -193,7 +193,13 @@ export const useCollectionImporter = (setters: ProgressLoggerSetters) => {
         for (let i = 0; i < sources.length; i++) {
           const source = sources[i];
           addLog(t('log_importing_source', { sourceId: source.id, collectionId: collection.id }));
-          const addSourceResult = await sourceRepository.addSourceWithContentAndThumbnail(source);
+          // Issue #4, lot 0 : `sources` est désormais typé par le schéma de
+          // validation (persisté | transféré). L'import n'utilise pas encore la
+          // forme transférée (lots 1–2) et ce chemin ne reçoit aujourd'hui que
+          // des sources au format persisté ; le cast est purement typage.
+          const addSourceResult = await sourceRepository.addSourceWithContentAndThumbnail(
+            source as SourceWithContentAndThumbnail,
+          );
           FunctionResult.match(addSourceResult, {
             ok: () => {
               addLog(
