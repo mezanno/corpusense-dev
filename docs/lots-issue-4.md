@@ -228,7 +228,7 @@ marqueur non documenté.
 | Lot | Statut  | Session de réalisation                                                    |
 | --- | ------- | ------------------------------------------------------------------------- |
 | 0   | fait    | 2026-12-15 (cette session — schémas v1, aucun changement de comportement) |
-| 1   | à faire | —                                                                         |
+| 1   | fait    | 2026-12-16 (cette session — octets référencés dans le ZIP)                |
 | 2   | à faire | —                                                                         |
 | 3   | à faire | —                                                                         |
 | 4   | à faire | —                                                                         |
@@ -250,3 +250,28 @@ marqueur non documenté.
     posé dans `useCollectionImporter.tsx` à l'appel de
     `addSourceWithContentAndThumbnail`, le temps que l'import consomme
     réellement la forme transférée (lot 2, qui réécrira cette zone).
+- **Lot 1 — précisions d'implémentation (aucun blocage)** :
+  - La lecture des octets passe par `getFile` de `data/utils/canvas.ts` plutôt
+    que par `getFileFromHandle` appelé en direct : `getFile` EST cette chaîne
+    (`queryPermission` → `requestPermission` → `getFileHandle`) plus le repli
+    vers les poignées en mémoire (`useFSHandleStore`). Ce repli sert aussi de
+    **seule frontière testable** pour la poignée : fake-indexeddb ne clone pas
+    les fonctions, donc la ligne seedée garde une poignée inertée (`{}`, lot 8
+    de `useRepository.test.tsx`) et le stub fonctionnel est enregistré dans le
+    store sous `folderName` (pattern `localObjectUrls.test.tsx` /
+    `useThumbnail.test.tsx`). Appelants de `canvas.ts` inchangés ; en
+    production (poignée réelle) le repli n'est jamais atteint.
+  - Échec bloquant = la collection sort entièrement du ZIP (JSON et binaires),
+    sur le mécanisme déjà caractérisé de l'échec de manifest (`continue` après
+    log d'erreur) ; le reste de l'export continue et le pipeline se termine
+    `done`. Les entrées binaires sont tamponnées et ajoutées au ZIP
+    uniquement quand la collection est entièrement assemblée (aucune orpheline
+    sur échec).
+  - Plafond §4.4 interprété **par export entier** (le ZIP est tout-en-mémoire),
+    pas par collection : constante `MAX_LOCAL_FILES_SIZE = 1_500_000_000`
+    (1,5 Go, dans l'ordre de grandeur du plan) ; dépassement = abandon de
+    l'export, `setStatus('error')`, aucun téléchargement. Référence
+    documentaire : lot 5.
+  - Le premier describe inversé filtre les entrées `dir` que JSZip matérialise
+    pour les dossiers intermédiaires (`sources/…/`) ; le pipeline d'import
+    (lot 2) devra faire de même.
