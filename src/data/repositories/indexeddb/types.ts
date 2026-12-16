@@ -38,6 +38,7 @@ import {
   InvalidImportedDatesError,
   PartialSourceDeletionError,
   SourceAlreadyInProjectError,
+  SourceIdConflictError,
 } from '@/data/utils/errors';
 import { CanvasWithSourceId } from '@/hooks/data/collections/useCollectionContent';
 import { FunctionResult } from '@/utils/functionResult';
@@ -130,6 +131,9 @@ export interface SourceRepository {
   addSourceWithContentAndThumbnail(
     source: SourceWithContentAndThumbnail,
   ): Promise<FunctionResult<boolean, DBError>>;
+  restoreForImport(
+    source: SourceWithContentAndThumbnail,
+  ): Promise<FunctionResult<'created' | 'reused', DBError | SourceIdConflictError>>;
 
   getBlob(blobId: string): Promise<FunctionResult<StoredBlob, EntityNotFoundError>>;
   getById(sourceId: string): Promise<FunctionResult<Source, EntityNotFoundError>>;
@@ -158,9 +162,7 @@ export interface SourceRepository {
   ): Promise<void>;
 
   deleteById(sourceId: string): Promise<FunctionResult<void, NotFoundError>>;
-  deleteByIds(
-    sourceIds: string[],
-  ): Promise<FunctionResult<void, PartialSourceDeletionError>>;
+  deleteByIds(sourceIds: string[]): Promise<FunctionResult<void, PartialSourceDeletionError>>;
   deleteAll(): Promise<void>;
 
   getPendingMigrationCount(): Promise<number>;

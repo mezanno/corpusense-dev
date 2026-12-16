@@ -14,11 +14,11 @@ import {
   getWorkerRepository,
 } from '@/data/repositories/indexeddb/dbFactory';
 import { getFile } from '@/data/utils/canvas';
+import { collectReferencedLocalFiles, zipEntryKey } from '@/data/utils/collectionArchive';
 import { FilePermissionDeniedError } from '@/data/utils/errors';
 import { generateManifestFromCollection } from '@/data/utils/export';
 import { ProgressLoggerSetters } from '@/hooks/ui/useLogger';
 import { getErrorMessage } from '@/utils/utils';
-import { Manifest } from '@iiif/presentation-3';
 import FileSaver from 'file-saver';
 import { default as JSZip } from 'jszip';
 import { useMemo } from 'react';
@@ -50,46 +50,6 @@ const EXPORT_FORMAT_VERSION = 1;
  * « 1–2 Go » du plan) ; sa documentation de référence est au lot 5.
  */
 export const MAX_LOCAL_FILES_SIZE = 1_500_000_000;
-
-/**
- * Fichiers référencés par le manifeste d'une source locale (plan §3) : ids de
- * canevas et de vignettes sous la forme `<folderName>/<fichier>` (cf.
- * `usePdfConverter` → `generateManifest`), plus le fichier disque du manifeste
- * `manifestName`. Retourne les noms RELATIFS au dossier, dans l'ordre de
- * parcours du manifeste, dédupliqués ; le nom du manifeste ferme la liste.
- */
-const collectReferencedLocalFiles = (
-  manifest: Manifest,
-  folderName: string,
-  manifestName: string,
-): string[] => {
-  const prefix = `${folderName}/`;
-  const names = new Set<string>();
-  const visit = (node: unknown): void => {
-    if (Array.isArray(node)) {
-      for (const child of node) {
-        visit(child);
-      }
-      return;
-    }
-    if (node === null || typeof node !== 'object') {
-      return;
-    }
-    for (const [key, value] of Object.entries(node)) {
-      if (key === 'id' && typeof value === 'string' && value.startsWith(prefix)) {
-        const relative = value.slice(prefix.length);
-        if (relative.length > 0) {
-          names.add(relative);
-        }
-      } else {
-        visit(value);
-      }
-    }
-  };
-  visit(manifest);
-  names.add(manifestName);
-  return [...names];
-};
 
 export const useCollectionIO = (setters: ProgressLoggerSetters) => {
   const collectionRepository = useMemo(() => getCollectionRepository(), []);
@@ -202,7 +162,7 @@ export const useCollectionIO = (setters: ProgressLoggerSetters) => {
               }
               embeddedLocalBytes += file.size;
               files.push({ path: name, size: file.size });
-              localEntries.push({ path: `sources/${source.id}/${folderName}/${name}`, file });
+              localEntries.push({ path: zipEntryKey(source.id, folderName, name), file });
             }
             if (failed) {
               break;

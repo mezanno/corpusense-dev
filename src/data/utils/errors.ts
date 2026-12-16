@@ -87,6 +87,25 @@ export class FilePermissionDeniedError extends BaseError {
   }
 }
 
+/** Chemin d'archive rejeté par l'assainissement (issue #4, plan §5.5 — anti zip-slip). */
+export class UnsafeArchivePathError extends BaseError {
+  constructor(context: { path: string }) {
+    super(`Unsafe archive path rejected: ${context.path}`, { context });
+  }
+}
+
+/**
+ * Source déjà présente en base sous un id importé, mais divergente sur les champs
+ * contrôlés à la réutilisation (`name`, `type`, `pageCount` — issue #4, plan §5.4).
+ */
+export class SourceIdConflictError extends BaseError {
+  constructor(context: { sourceId: string }) {
+    super(`Source ${context.sourceId} already exists with different name/type/pageCount`, {
+      context,
+    });
+  }
+}
+
 export class NothingToMergeError extends BaseError {
   constructor(context: { type?: string } = {}) {
     super('No annotations to merge', { context });

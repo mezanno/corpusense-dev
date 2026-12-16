@@ -6,7 +6,7 @@ import {
   StoredBlob,
 } from '@/data/models/source/source';
 import { AddSourceDTO } from '@/data/models/source/source.dto';
-import { DBError, PartialSourceDeletionError } from '@/data/utils/errors';
+import { DBError, PartialSourceDeletionError, SourceIdConflictError } from '@/data/utils/errors';
 import { extractCanvasById, getThumbnailBlob } from '@/data/utils/manifest';
 import { FunctionResult } from '@/utils/functionResult';
 import { base64ToBlob, blobToBase64 } from '@/utils/images';
@@ -101,6 +101,54 @@ export class IndexedDBSourceRepository implements SourceRepository {
       return FunctionResult.err(
         new DBError({
           message: getErrorMessage(error) || 'Failed to add source with content to IndexedDB',
+        }),
+      );
+    }
+  }
+
+  /**
+   * Issue #4 (plan §5.4) — restauration d'une source lors d'un import v1 :
+   * écriture seulement si AUCUNE source du même id n'est déjà en base (le
+   * content reçu porte alors la nouvelle poignée réelle du fichier restauré) ;
+   * si elle existe, contrôle de cohérence `name`/`type`/`pageCount` puis
+   * RÉUTILISATION — rien n'est réécrit ni dupliqué. En dehors de toute
+   * transaction parente, l'opération s'exécute dans sa propre transaction.
+   */
+  async restoreForImport(
+    source: SourceWithContentAndThumbnail,
+  ): Promise<FunctionResult<'created' | 'reused', DBError | SourceIdConflictError>> {
+    const { content, thumbnailBase64, ...sourceWithoutContent } = source;
+    try {
+      return await db.transaction('rw', db.sources, db.sourceContents, db.storedBlobs, async () => {
+        const existing = await db.sources.get(source.id);
+        if (existing !== undefined) {
+          const consistent =
+            existing.name === source.name &&
+            existing.type === source.type &&
+            existing.pageCount === source.pageCount;
+          if (!consistent) {
+            return FunctionResult.err(new SourceIdConflictError({ sourceId: source.id }));
+          }
+          return FunctionResult.ok<'created' | 'reused'>('reused');
+        }
+        const thumbnailBlobResult = base64ToBlob(thumbnailBase64);
+        await db.sources.add(sourceWithoutContent);
+        await db.sourceContents.add(content);
+        if (thumbnailBlobResult.ok) {
+          await db.storedBlobs.add({
+            id: sourceWithoutContent.thumbnailBlobId,
+            // Import path: the imported entity's validated dates are kept for the blob row.
+            createdAt: sourceWithoutContent.createdAt,
+            updatedAt: sourceWithoutContent.updatedAt,
+            blob: thumbnailBlobResult.value,
+          });
+        }
+        return FunctionResult.ok<'created' | 'reused'>('created');
+      });
+    } catch (error) {
+      return FunctionResult.err(
+        new DBError({
+          message: getErrorMessage(error) || 'Failed to restore source in IndexedDB',
         }),
       );
     }
@@ -256,7 +304,9 @@ export class IndexedDBSourceRepository implements SourceRepository {
     return await db.transaction('rw', db.storedBlobs, db.sources, db.sourceContents, async () => {
       const sources = await db.sources.bulkGet(sourceIds);
       const deletedIds = [...new Set(sourceIds.filter((_, index) => sources[index] !== undefined))];
-      const notFoundIds = [...new Set(sourceIds.filter((_, index) => sources[index] === undefined))];
+      const notFoundIds = [
+        ...new Set(sourceIds.filter((_, index) => sources[index] === undefined)),
+      ];
       const thumbnailBlobIds = sources
         .filter((source): source is Source => source !== undefined)
         .map((source) => source.thumbnailBlobId);

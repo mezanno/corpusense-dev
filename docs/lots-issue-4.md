@@ -225,14 +225,14 @@ marqueur non documenté.
 
 ## Avancement
 
-| Lot | Statut  | Session de réalisation                                                    |
-| --- | ------- | ------------------------------------------------------------------------- |
-| 0   | fait    | 2026-12-15 (cette session — schémas v1, aucun changement de comportement) |
-| 1   | fait    | 2026-12-16 (cette session — octets référencés dans le ZIP)                |
-| 2   | à faire | —                                                                         |
-| 3   | à faire | —                                                                         |
-| 4   | à faire | —                                                                         |
-| 5   | à faire | —                                                                         |
+| Lot | Statut  | Session de réalisation                                                                 |
+| --- | ------- | -------------------------------------------------------------------------------------- |
+| 0   | fait    | 2026-12-15 (cette session — schémas v1, aucun changement de comportement)              |
+| 1   | fait    | 2026-12-16 (cette session — octets référencés dans le ZIP)                             |
+| 2   | fait    | 2026-12-16 (cette session — import v1, restauration sur disque, round-trip verrouillé) |
+| 3   | à faire | —                                                                                      |
+| 4   | à faire | —                                                                                      |
+| 5   | à faire | —                                                                                      |
 
 ## Écarts
 
@@ -275,3 +275,58 @@ marqueur non documenté.
   - Le premier describe inversé filtre les entrées `dir` que JSZip matérialise
     pour les dossiers intermédiaires (`sources/…/`) ; le pipeline d'import
     (lot 2) devra faire de même.
+- **Lot 2 — précisions d'implémentation (aucun blocage)** :
+  - Classification du pipeline ZIP : sont binaires (carte chemin → octets,
+    jamais `JSON.parse`) toute entrée sous le préfixe `sources/` et toute
+    entrée sans extension `.json` ; restent candidates à l'import les `.json`
+    hors `sources/`, traitées exactement comme en v0 (une entrée manifeste
+    hors disposition continue donc de produire le `error_import_collection`
+    caractérisé). Les entrées inconnues de tout `files[]` sont ignorées.
+  - **Statut final** (§5.6) : `error` est posé quand une collection **échoue
+    par les voies nouvelles** (v1, ou v0 à source locale sans octets — §5.2) ;
+    les échecs de la voie v0 historique conservent le contrat `done` verrouillé
+    par les tests des lots 1–2 (« tout échec ici est une régression du chemin
+    v0 », carte lot 2). La distinction « déclaré / silencieux » est donc portée
+    par la voie d'import, pas seulement par le log.
+  - **Réévaluation des branches `ConstraintError` mortes** (§5.6) : en v1,
+    l'existence de la collection est vérifiée avant toute écriture
+    (`exists`) et le `FunctionResult` d'`add` est honoré dans la transaction —
+    la branche « collection déjà présente » vit à nouveau pour les archives v1
+    (échec déclaré, aucune écriture). En v0 le code et ses caractérisations
+    sont inchangés ; la branche y reste morte, verrouillée par
+    `useCollectionImporter.test.tsx` (comportement documenté, pas corrigé).
+  - **Tout-ou-rien base** : la phase d'écriture d'une collection v1 s'exécute
+    dans une transaction unique via `inImportTransaction` (nouvelle sortie de
+    `dbFactory`, périmètre `db.tables`, marquée migration pour préserver les
+    dates importées). Le plan §9 ne listait pas `dbFactory` : c'est la seule
+    voie conforme à la règle d'architecture 5 (pas de Dexie hors
+    `repositories/indexeddb/`) pour un scope multi-repositories. Les repositories
+    imbriqués joignent la transaction parente (sémantique Dexie vérifiée).
+  - **Sources restaurées** : nouvelle méthode `restoreForImport` sur
+    `SourceRepository` (`sources.ts` + `types.ts`, plan §9) — écriture si l'id
+    est libre, réutilisation contrôlée (`name`/`type`/`pageCount`) sinon,
+    conflit = `SourceIdConflictError` et échec de la collection. La collision
+    d'id s'applique aussi aux sources distantes de la voie v1 (§5.4 ne
+    distingue pas).
+  - **Poignée restaurée** : le content persisté porte le sous-dossier réel
+    créé par `getDirectoryHandle(folderName, { create: true })` (schéma
+    persisté inchangé, lecteurs intouchés) ; après le succès, la poignée
+    rejoint aussi `useFSHandleStore.addDirectoryHandle` (mémoire + table
+    `handles`), comme un pick manuel via `useConvertedFileIO` — le plan ne le
+    nommait pas, c'est la condition de persistance du cache de repli de
+    `canvas.getFile`.
+  - **Collection « sans nouveau fichier à écrire »** (§5.3) : condition =
+    toutes les sources locales déjà en base (réutilisation), pas `files[]`
+    vide — un v1 avec source à restaurer et `files[]: []` (repli
+    `includeLocalFiles: false` du lot 1) ouvre donc le picker pour créer le
+    sous-dossier et donner une poignée réelle à la source, et avertit du
+    partiel déclaré ; un import JSON direct (`importOneCollection`) d'un v1
+    aux `files[]` non vides échoue en validation (aucune archive → entrées
+    absentes), sans semi-état.
+  - Le re-fetch des `manifestId` du content est conservé à l'identique en v1
+    (résultat ignoré, caractérisation v0) ; pour un manifestId local (nom de
+    fichier disque), `fetchManifest` rend une erreur en valeur sans réseau.
+  - Détail de test (pas du produit) : le stub de destination définit ses
+    méthodes **non énumérables** — un vrai `FileSystemDirectoryHandle` les
+    porte sur son prototype, et fake-indexeddb lèverait `DataCloneError` sur
+    toute fonction énumérable clonée via `sourceContents`.
