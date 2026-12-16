@@ -3,9 +3,16 @@
 > Exécution de [plan-issue-4.md](./plan-issue-4.md), lot par lot, **chaque lot
 > dans une nouvelle session**. Les cartes ci-dessous sont auto-suffisantes : le
 > contexte complet se lit dans le plan (sections référencées), la fiche
-> [issues/4.md](./issues/4.md) et les fichiers de test cités. Les lots 0→5 sont
+> [issues/4.md](./issues/4.md) et les fichiers de test cités. Les lots 0→8 sont
 > **séquentiels** : ne jamais lancer un lot dont un prédécesseur n'est pas
 > commité sur la branche courante.
+>
+> **Renumérotation (2026-12-16)** : pour ramener chaque carte à une charge de
+> session, les lots ouverts ont été scindés deux par deux — ancien lot 3 →
+> **lots 3 et 4**, ancien lot 4 → **lots 5 et 6**, ancien lot 5 → **lots 7 et
+> 8**. Les lots 0–2, commités, gardent leur numéro ; les cartes et écarts
+> déjà rédigés ont vu leurs renvois vers les lots 3→8 recalés sur la nouvelle
+> numérotation, leur contenu technique reste celui d'origine.
 
 ## Règles transverses (rappellables à chaque session)
 
@@ -72,7 +79,7 @@ seulement par l'ajout de `formatVersion: 1`.
   `getFileHandle` — réutiliser/helperiser `canvas.ts` `getFileFromHandle`, sans
   changer ses appelants) ; refus de permission → **échec bloquant de l'export de
   la collection** avec log d'erreur nommant le dossier (le repli optionnel
-  arrive au lot 3 via `ExportCollectionOptions.includeLocalFiles`, à créer ici
+  arrive aux lots 3–4 via `ExportCollectionOptions.includeLocalFiles`, à créer ici
   avec défaut `true` et à honorer : `false` = ZIP sans octets de sources
   locales, `formatVersion` conservé, avertissement loggé).
 - Remplacer le `localFile` du JSON par la forme transférée `files[]` (tailles
@@ -136,72 +143,133 @@ caractérisation est intégralement inversée en test de round-trip.
 `useCollectionIO.test.tsx` et `useCollectionImporter.test.tsx` (lots 1–3 historiques)
 toujours verts — tout échec ici est une régression du chemin v0.
 
-## Lot 3 — UI export : dialogue chaîné de sélection des fichiers
+## Lot 3 — Composant `ExportLocalFilesForm` (monté seul, non chaîné)
 
-**Objectif** : le parcours plan §4 côté utilisateur (le seul endroit où se
-voient les poids et les décochages).
+**Objectif** : construire le dialogue de sélection des fichiers référencés
+(plan §4.1–4.2) comme composant autonome, testable et montable via le registre
+des dialogues, **sans encore toucher au parcours d'export existant**.
 
-**Prérequis** : lots 1–2 commités.
+**Prérequis** : lot 2 commité.
 
 **Faire** :
 
 - Nouveau composant `src/components/common/forms/ExportLocalFilesForm.tsx`
-  (nom à garder cohérent avec le registre des formulaires de dialogue) : liste
-  des fichiers référencés groupés par source, cochables, **tous cochés par
-  défaut**, taille par fichier et totale, indication des canevas impactés par
-  ligne ; bouton de repli « exporter sans les fichiers locaux » (→
-  `includeLocalFiles: false` du lot 1) ; permission demandée à l'ouverture
-  (refus → état d'erreur bloquant + repli proposé, plan §4.2).
-- `ExportCollectionForm.tsx` : après `onSubmit`, enchaîner ce dialogue si les
-  collections sélectionnées contiennent des sources locales ; parcours sans
-  local = strictement comme aujourd'hui.
-- Décocher un fichier référencé = « partiel déclaré » (plan §4.3), confirmé une
-  fois si ≥ 1 décochage ; la génération du `files[]` du lot 1 honore la
-  sélection (passage de la liste des ids de fichiers retenus au hook — affiner
-  la signature côté `exportCollections`).
-- Clés i18n fr/en ; tests de composant (rôles accessibles, `user-event`) :
-  état par défaut, décochage + confirmation, repli, refus de permission.
+  (nom à garder cohérent avec le registre des formulaires de dialogue, cf.
+  `useDialog`) : liste des fichiers **référencés** groupée par source, cochables,
+  **tous cochés par défaut**, taille par fichier et totale (la somme sert
+  d'avertissement de prévention), indication des canevas impactés par ligne.
+  Source des fichiers : `collectReferencedLocalFiles`
+  (`src/data/utils/collectionArchive.ts`, issu du lot 1) — ne pas réécrire la
+  collecte.
+- Permission de lecture demandée **à l'ouverture** du dialogue
+  (`queryPermission` puis `requestPermission`, cf. `data/utils/canvas.ts`
+  `getFile` pour la chaîne) ; refus → état d'erreur bloquant dans le dialogue,
+  avec repli proposé « exporter sans les fichiers locaux » (plan §4.2). Échap =
+  même repli (plan §6).
+- Surface de callbacks fixée ici (`onConfirm(selection)` / `onFallback()`),
+  **consommée au lot 4 seulement** : à ce lot, le composant est monté par ses
+  tests et par le registre, pas par `ExportCollectionForm`.
+- Clés i18n fr/en pour toute chaîne nouvelle.
 
-**Vérifier** : suite complète verte ; aucun nouveau `data-testid` ; les tests
-hooks des lots 1–2 du présent fichier restent verts.
+**Vérifier** : tests de composant (rôles accessibles, `user-event`, pas de
+`data-testid`) : état par défaut tout coché avec tailles affichées, décochage,
+bouton de repli, ouverture avec permission refusée → état d'erreur + repli ;
+suite complète verte ; **le parcours d'export existant est strictement inchangé
+à ce lot** (`export.spec.ts` et les tests hooks des lots 1–2 verts sans
+modification).
 
-## Lot 4 — Scénario E2E aller-retour (Playwright, OPFS)
+## Lot 4 — Chaînage UI et contrat « partiel déclaré » côté hook
 
-**Objectif** : prouver le critère n°1 de l'issue dans un navigateur réel :
-ZIP d'une collection locale importé dans un profil vierge ouvre images et
-vignettes, sans le répertoire d'origine ni réseau.
+**Objectif** : la sélection faite dans le dialogue du lot 3 pilote réellement
+l'archive produite, et le dialogue s'enchaîne au formulaire d'export.
 
 **Prérequis** : lot 3 commité.
 
 **Faire** :
 
-- Helper E2E : `addInitScript` remplaçant `window.showDirectoryPicker` et
-  `window.showOpenFilePicker` par des handles **OPFS**
-  (`navigator.storage.getDirectory()`) pointant sur un arbre de fixture (pages
-  PNG + manifeste) — les pickers natifs ne sont pas interceptables par
-  Playwright (vérifié : demandes #8850/#11288/#18267 sans suite). Générer une
-  fixture PDF multipage minimale convertible par le test (ou injecter directement la
-  source locale en base via les repositories exposés côté test si la conversion
-  s'avère non déterministe en headless — documenter le choix pris).
-- `e2e/local-export-import.spec.ts` : conversion ou amorçage d'une collection
-  locale → export (capture du ZIP via `download.saveAs`) → **nouveau contexte**
-  → import du ZIP avec picker OPFS de destination → vérification par rôles
-  accessibles : vignette affichée, canevas ouvert, image du canevas rendue.
-- Mettre à jour `docs/developpement.md` : lever l'exclusion « import de fichiers
-  locaux, PDF » (l. ~59) pour ce périmètre et documenter la substitution OPFS
-  comme frontière E2E ; la règle des dix exécutions consécutives s'applique
-  (`npx playwright test e2e/local-export-import.spec.ts --repeat-each=10`
-  vert, et re-vert à toute modification des lots antérieurs).
+- `ExportCollectionForm.tsx` : après `onSubmit`, enchaîner `ExportLocalFilesForm`
+  si les collections sélectionnées contiennent des sources locales (détection
+  via les contents, sans nouvelle lecture disque) ; parcours sans local =
+  strictement comme aujourd'hui, sans étape ni prompt (plan §4.1).
+- `ExportCollectionOptions` : ajouter la sélection des fichiers retenus (liste
+  d'ids/chemins par source locale) à la signature de
+  `useCollectionIO.exportCollections` ; la génération du `files[]` et des entrées
+  binaires du lot 1 **honore la sélection** ; absence de sélection = tout
+  référencé (comportement du lot 1 inchangé, notamment pour les tests existants
+  et la voie programmatique). Le repli du dialogue (bouton/Échap) passe
+  `includeLocalFiles: false` du lot 1.
+- Décocher ≥ 1 fichier référencé → export « partiel déclaré » (plan §4.3) :
+  **confirmation unique** avant génération, puis ZIP dont `files[]` est le
+  sous-ensemble coché.
+- Tests : côté hook — sélection honorée (`files[]` et entrées binaires du
+  sous-ensemble, `formatVersion` conservé), absence de sélection = comportement
+  du lot 1, garde-fous v0 intacts ; côté composant — chaînage déclenché quand il
+  y a du local et absent sur collection purement distante, confirmation au
+  décochage, repli → `includeLocalFiles: false`.
 
-**Vérifier** : E2E existants (`export.spec.ts` notamment) inchangés et verts ;
-dix exécutions consécutives du nouveau scénario consignées dans ce fichier.
+**Vérifier** : suite complète verte, en particulier
+`localSourcesRoundTrip.test.tsx` (round-trip d'une sélection partielle importable
+en avertissement, jamais en échec) et les tests des lots 1–2 inchangés et verts.
 
-## Lot 5 — Documentation de référence et clôture
+## Lot 5 — Socle E2E : substitution OPFS des pickers et fixtures
 
-**Objectif** : le format v1 et ses limites vivent dans les documents de
-référence, pas seulement dans le plan.
+**Objectif** : rendre la mécanique navigateur fiable **avant** d'écrire le
+scénario aller-retour — le point dur du lot est l'interception des pickers
+natifs et l'amorçage déterministe d'une source locale, pas le parcours lui-même.
 
 **Prérequis** : lot 4 commité.
+
+**Faire** :
+
+- Helper E2E (sous `e2e/`, réutilisable) : `addInitScript` remplaçant
+  `window.showDirectoryPicker` et `window.showOpenFilePicker` par des handles
+  **OPFS** (`navigator.storage.getDirectory()`) pointant sur un arbre de fixture
+  (pages PNG + manifeste) — les pickers natifs ne sont pas interceptables par
+  Playwright (vérifié : demandes #8850/#11288/#18267 sans suite).
+- Amorçage d'une collection locale en base de test : fixture PDF multipage
+  minimale convertible, **ou** injection directe de la source via les
+  repositories exposés côté test si la conversion s'avère non déterministe en
+  headless — documenter le choix pris dans la section « Écarts ».
+- Test de validation du socle : une spec minimale prouvant que la substitution
+  est transparente pour l'application (le parcours touche bien les handles OPFS
+  et lit la fixture) — spec squelette appelée à devenir celle du lot 6, ou
+  helper pur vérifié par son premier usage au lot 6.
+
+**Vérifier** : E2E existants (`export.spec.ts` notamment) inchangés et verts ;
+le socle fonctionne en headless Chromium sans fenêtre de picker bloquante.
+
+## Lot 6 — Scénario E2E aller-retour complet
+
+**Objectif** : prouver le critère n°1 de l'issue dans un navigateur réel :
+ZIP d'une collection locale importé dans un profil vierge ouvre images et
+vignettes, sans le répertoire d'origine ni réseau.
+
+**Prérequis** : lot 5 commité.
+
+**Faire** :
+
+- `e2e/local-export-import.spec.ts` sur le socle du lot 5 : amorçage/conversion
+  d'une collection locale → export (capture du ZIP via `download.saveAs`) →
+  **nouveau contexte** (profil vierge) → import du ZIP avec picker OPFS de
+  destination → vérification par rôles accessibles : vignette affichée, canevas
+  ouvert, image du canevas rendue.
+- Mettre à jour `docs/developpement.md` : lever l'exclusion « import de fichiers
+  locaux, PDF » (l. ~59) pour ce périmètre et documenter la substitution OPFS
+  comme frontière E2E.
+- Règle des dix exécutions consécutives :
+  `npx playwright test e2e/local-export-import.spec.ts --repeat-each=10` vert,
+  résultat consigné dans le présent fichier ; re-vert à toute modification des
+  lots antérieurs.
+
+**Vérifier** : E2E existants inchangés et verts ; dix exécutions consécutives
+consignées dans le présent fichier.
+
+## Lot 7 — Documentation de référence du format v1
+
+**Objectif** : le format v1 et ses choix structurants vivent dans les documents
+de référence, pas seulement dans le plan.
+
+**Prérequis** : lot 6 commité.
 
 **Faire** :
 
@@ -212,15 +280,31 @@ référence, pas seulement dans le plan.
   embarquement des octets et restauration sur disque » avec alternatives écartées
   (octets en IndexedDB, hybride) et déclencheurs de réouverture (reliaison
   legacy, pont GitHub, ZIP streamé — plan §8).
+
+**Vérifier** : liens internes des documents valides ; les termes employés
+recoupent le code réel (constante `MAX_LOCAL_FILES_SIZE`, disposition
+`sources/<idSource>/…`).
+
+## Lot 8 — Clôture de l'issue
+
+**Objectif** : mettre à jour les fiches de suivi et vérifier que chaque critère
+de l'issue est verrouillé par un test nominatif.
+
+**Prérequis** : lot 7 commité.
+
+**Faire** :
+
 - `docs/developpement.md` : plafond de taille, limites connues, périmètre E2E à
-  jour ; `docs/issues/4.md` et `docs/roadmap-issues.md` passés à l'état
-  « implémenté, à valider » puis réévalués à la clôture GitHub.
+  jour ; relire les renvois « lot N » restés dans les commentaires du code
+  touché par les lots 0–7 pour qu'ils pointent la numérotation finale.
+- `docs/issues/4.md` et `docs/roadmap-issues.md` passés à l'état « implémenté, à
+  valider » ; puis réévalués à la clôture GitHub.
 - Relecture croisée des critères de validation de l'issue (fiche, section
   « Critères ») contre les tests existants ; tout critère sans test nominatif
-  est un blocage à documenter ici.
+  est un blocage à documenter dans la section « Écarts ».
 
-**Vérifier** : suite + `tsc -b` ; liens internes des documents valides ;
-`grep -r "TODO" ` sur les fichiers touchés par les lots 0–5 vide de nouveau
+**Vérifier** : suite complète + `npx tsc -b` verts ; liens internes valides ;
+`grep -r "TODO"` sur les fichiers touchés par les lots 0–8 vide de nouveau
 marqueur non documenté.
 
 ## Avancement
@@ -233,6 +317,9 @@ marqueur non documenté.
 | 3   | à faire | —                                                                                      |
 | 4   | à faire | —                                                                                      |
 | 5   | à faire | —                                                                                      |
+| 6   | à faire | —                                                                                      |
+| 7   | à faire | —                                                                                      |
+| 8   | à faire | —                                                                                      |
 
 ## Écarts
 
@@ -271,7 +358,7 @@ marqueur non documenté.
     pas par collection : constante `MAX_LOCAL_FILES_SIZE = 1_500_000_000`
     (1,5 Go, dans l'ordre de grandeur du plan) ; dépassement = abandon de
     l'export, `setStatus('error')`, aucun téléchargement. Référence
-    documentaire : lot 5.
+    documentaire : lots 7–8.
   - Le premier describe inversé filtre les entrées `dir` que JSZip matérialise
     pour les dossiers intermédiaires (`sources/…/`) ; le pipeline d'import
     (lot 2) devra faire de même.

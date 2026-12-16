@@ -35,7 +35,7 @@ export interface ExportCollectionOptions {
    * fichiers locaux référencés (`sources/<idSource>/<folderName>/<fichier>`).
    * `false` = repli « sans les fichiers locaux » : ZIP sur la forme historique
    * (un JSON par collection, `files[]` vide), `formatVersion` conservé et
-   * avertissement loggé. Le branchage UI de cette option est le lot 3.
+   * avertissement loggé. Le branchage UI de cette option est aux lots 3–4.
    */
   includeLocalFiles?: boolean;
 }
@@ -47,7 +47,7 @@ const EXPORT_FORMAT_VERSION = 1;
  * Plafond dur du volume cumulé des fichiers locaux embarqués dans un export
  * (plan §4.4) : la construction du ZIP reste tout-en-mémoire, ce plafond protège
  * l'onglet d'un embarquement démesuré. Valeur : 1,5 Go (ordre de grandeur
- * « 1–2 Go » du plan) ; sa documentation de référence est au lot 5.
+ * « 1–2 Go » du plan) ; sa documentation de référence est aux lots 7–8.
  */
 export const MAX_LOCAL_FILES_SIZE = 1_500_000_000;
 

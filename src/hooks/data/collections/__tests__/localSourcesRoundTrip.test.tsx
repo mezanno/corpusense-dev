@@ -564,8 +564,8 @@ describe('issue #4, lot 2 — round-trip v1 complet dans un profil vierge', () =
     stubDirectoryPicker(makeFakeTree());
     await importZip(rendered, zip);
 
-    // La voie de production (poignée réelle du content) est couverte au lot 4
-    // (E2E OPFS). Ici la poignée clonée en base est inertée par fake-indexeddb :
+    // La voie de production (poignée réelle du content) est couverte aux lots
+    // 5–6 (E2E OPFS). Ici la poignée clonée en base est inertée par fake-indexeddb :
     // la lecture effectuelle passe par le repli `useFSHandleStore`, posé à
     // l'import — même contrat d'octets pour les canevas.
     const inertHandle = {} as FileSystemDirectoryHandle;
