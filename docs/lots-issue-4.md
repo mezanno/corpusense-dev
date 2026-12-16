@@ -314,7 +314,7 @@ marqueur non documenté.
 | 0   | fait    | 2026-12-15 (cette session — schémas v1, aucun changement de comportement)              |
 | 1   | fait    | 2026-12-16 (cette session — octets référencés dans le ZIP)                             |
 | 2   | fait    | 2026-12-16 (cette session — import v1, restauration sur disque, round-trip verrouillé) |
-| 3   | à faire | —                                                                                      |
+| 3   | fait    | 2026-12-16 (cette session — `ExportLocalFilesForm` autonome + registre)                |
 | 4   | à faire | —                                                                                      |
 | 5   | à faire | —                                                                                      |
 | 6   | à faire | —                                                                                      |
@@ -417,3 +417,34 @@ marqueur non documenté.
     méthodes **non énumérables** — un vrai `FileSystemDirectoryHandle` les
     porte sur son prototype, et fake-indexeddb lèverait `DataCloneError` sur
     toute fonction énumérable clonée via `sourceContents`.
+- **Lot 3 — précisions d'implémentation (aucun blocage)** :
+  - Nouveau hook de données `useCollectionLocalSources`
+    (`src/hooks/data/collections/`, testé sur le harnais) : le plan §9 ne
+    nommait pas d'accesseur « sources locales de N collections » ; c'est la
+    voie conforme (repositories via `dbFactory`, `useQuery` comme
+    `useSource`) pour que le dialogue construise sa liste sans accès direct à la
+    base ni boucle de hooks par collection. La liste est l'union
+    dédupliquée des sources locales des collections, les références dont la
+    source n'existe plus étant ignorées.
+  - Représentation de la sélection figée pour le lot 4 :
+    `LocalFilesSelection = Record<sourceId, path[]>` (chemins relatifs à
+    `<folderName>/`, tableau vide = tout décoché) ; résultat du dialogue via
+    le registre : `{ includeLocalFiles: true, selection }` ou
+    `{ includeLocalFiles: false }`. Échap/Annuler résout le `openForm` en
+    `undefined` : c'est au lot 4 de traduire cela en repli (plan §6), la
+    carte Échap est donc vérifiée par la voie `onFallback` du bouton.
+  - Tailles affichées en unités décimales (Ko/Mo/Go) via clés i18n
+    `unit_size_*`, cohérentes avec le plafond documenté en Mo au lot 1 ; la
+    somme cochée est affichée en permanence et un avertissement explicite
+    (`warning_export_local_files_size`) apparaît au-delà de
+    `MAX_LOCAL_FILES_SIZE` — sans blocage ici, le refus restant porté par
+    l'export (lot 1).
+  - Lecture des tailles : `getFile` par fichier référencé (objets `File`
+    paresseux, octets non chargés) ; la permission est ainsi demandée dès le
+    premier fichier, soit « à l'ouverture » au sens du plan §4.2. Refus →
+    état d'erreur bloquant nommant le dossier (`role='alert'`,
+    `setCanSubmit(false)`), lecture illisible → variante `…_read`.
+  - Détail de test : le nommage des lignes (chemins identiques entre
+    sources) est distingué par `getByRole('group', { name: sourceName })` —
+    le nom de la source est rendu en texte littéral dans la `legend`, la
+    taille et les canevas portent des clés i18n assertées via le stub `t`.

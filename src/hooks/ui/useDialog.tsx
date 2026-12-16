@@ -4,6 +4,9 @@ import DuplicateCollectionForm from '@/components/common/forms/DuplicateCollecti
 import DuplicateLayoutForm from '@/components/common/forms/DuplicateLayoutForm';
 import ExportCollectionForm from '@/components/common/forms/ExportCollectionForm';
 import ExportFormatSelectionForm from '@/components/common/forms/ExportFormatSelectionForm';
+import ExportLocalFilesForm, {
+  ExportLocalFilesDialogResult,
+} from '@/components/common/forms/ExportLocalFilesForm';
 import ImportCollectionForm from '@/components/common/forms/ImportCollectionForm';
 import ImportModelForm from '@/components/common/forms/ImportModelForm';
 import LLMProfileForm, { LLMProfileFormValues } from '@/components/common/forms/LLMProfileForm';
@@ -61,6 +64,11 @@ type DialogFormProps = {
   removeAnnotations: { scope: Scope };
   duplicateLayout: { scope: CanvasScope };
   exportCollection: { collectionIds: string[] };
+  // Issue #4 lot 3 : dialogue « Quels fichiers locaux embarquer ? ». Le chaînage
+  // depuis `exportCollection` arrive au lot 4 ; monté seul via ce registre.
+  // Fermeture par Échap/Annuler : le `openForm` résout en `undefined`, que le
+  // lot 4 interprétera comme le repli « sans fichiers locaux » (plan §6).
+  exportLocalFiles: { collectionIds: string[] };
   saveModifierChain: {
     modifiers: AnyModifier[];
     modifiersValues: Record<string, unknown>;
@@ -90,6 +98,7 @@ type DialogFormResult = {
   removeAnnotations: void;
   duplicateLayout: void;
   exportCollection: void;
+  exportLocalFiles: ExportLocalFilesDialogResult;
   saveModifierChain: void;
   loadModifierChain: ModifierChainData;
   startWorker: void;
@@ -262,6 +271,21 @@ const useDialog = () => {
           formRef={formRef}
           collectionIds={collectionIds}
           setCanSubmit={setCanSubmit}
+        />
+      ),
+    },
+    exportLocalFiles: {
+      title: () => t('title_export_local_files'),
+      confirmLabel: t('btn_export'),
+      expectsResult: true,
+      render: ({ collectionIds }, formRef, onResult) => (
+        <ExportLocalFilesForm
+          formRef={formRef}
+          setCanSubmit={setCanSubmit}
+          closeDialog={closeDialog}
+          collectionIds={collectionIds}
+          onConfirm={(selection) => onResult({ includeLocalFiles: true, selection })}
+          onFallback={() => onResult({ includeLocalFiles: false })}
         />
       ),
     },
