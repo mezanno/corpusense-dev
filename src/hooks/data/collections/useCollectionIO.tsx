@@ -14,7 +14,11 @@ import {
   getWorkerRepository,
 } from '@/data/repositories/indexeddb/dbFactory';
 import { getFile } from '@/data/utils/canvas';
-import { collectReferencedLocalFiles, zipEntryKey } from '@/data/utils/collectionArchive';
+import {
+  LocalFilesSelection,
+  collectReferencedLocalFiles,
+  zipEntryKey,
+} from '@/data/utils/collectionArchive';
 import { FilePermissionDeniedError } from '@/data/utils/errors';
 import { generateManifestFromCollection } from '@/data/utils/export';
 import { ProgressLoggerSetters } from '@/hooks/ui/useLogger';
@@ -35,9 +39,21 @@ export interface ExportCollectionOptions {
    * fichiers locaux référencés (`sources/<idSource>/<folderName>/<fichier>`).
    * `false` = repli « sans les fichiers locaux » : ZIP sur la forme historique
    * (un JSON par collection, `files[]` vide), `formatVersion` conservé et
-   * avertissement loggé. Le branchage UI de cette option est aux lots 3–4.
+   * avertissement loggé. Le branchage UI de cette option est assuré par le
+   * chaînage de `ExportCollectionForm` (lots 3–4).
    */
   includeLocalFiles?: boolean;
+  /**
+   * Issue #4 (plan §4.3, lot 4) : sous-ensemble déclaré des fichiers locaux —
+   * par id de source locale, les chemins embarqués (relatifs à `<folderName>/`,
+   * cf. `LocalFilesSelection`). Honoré seulement si `includeLocalFiles` n'est
+   * pas `false` : source absente de la carte = tout ce qu'elle référence
+   * (comportement du lot 1, voie programmatique et tests existants inclus) ;
+   * tableau vide = tout décoché pour cette source (`files[]` vide, avertissement
+   * de partiel à l'import — jamais un échec). Les fichiers non retenus ne sont
+   * ni lus ni comptés dans le plafond §4.4.
+   */
+  localFilesSelection?: LocalFilesSelection;
 }
 
 /** Version du format d'export horodatée dans chaque JSON de collection (plan §3). */
@@ -122,12 +138,17 @@ export const useCollectionIO = (setters: ProgressLoggerSetters) => {
           const { folderName, manifestName, timestamp } = source.content.localFile;
           const files: TransferredLocalFileEntry[] = [];
           if (includeLocalFiles) {
+            // Sélection du lot 4 (§4.3) : seul le sous-ensemble retourné par le
+            // dialogue est lu et embarqué ; source absente de la carte = tout
+            // référencé (lot 1). Les fichiers non retenus ne sont ni lus ni
+            // comptés au plafond.
+            const selection = options.localFilesSelection?.[source.id];
             let failed = false;
             for (const name of collectReferencedLocalFiles(
               source.content.manifest,
               folderName,
               manifestName,
-            )) {
+            ).filter((path) => selection === undefined || selection.includes(path))) {
               let file: File;
               try {
                 // Permission puis lecture via la poignée du content ; le repli

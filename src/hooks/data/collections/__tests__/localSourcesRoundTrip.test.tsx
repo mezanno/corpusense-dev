@@ -13,7 +13,9 @@
  * ni réécriture ; incohérence = échec), picker annulé et écriture refusée
  * (échecs propres, sans semi-état), échec DB après disque (tout-ou-rien),
  * archive v0 à source locale (échec par source nommant le dossier), version
- * d'archive inconnue, collections mixtes (locale + distante + legacy).
+ * d'archive inconnue, collections mixtes (locale + distante + legacy). Le lot 4
+ * ajoute la voie « sélection honorée » (§4.3) : le partiel déclaré provient alors
+ * de l'export réel (`localFilesSelection`), plus d'une archive éditée.
  *
  * Frontières (cf. docs/developpement.md §3) :
  * - `file-saver` mocké à la frontière navigateur ; le blob capturé est relu par
@@ -60,7 +62,7 @@ import JSZip from 'jszip';
 import { act, useCallback, useRef } from 'react';
 import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 import { useCollectionImporter } from '../useCollectionImporter';
-import { useCollectionIO } from '../useCollectionIO';
+import { ExportCollectionOptions, useCollectionIO } from '../useCollectionIO';
 
 // Le i18n de test rend la CLÉ NUE (frontière du stub `t`) : les messages sont
 // assertés par leur clé, l'interpolation vérifiée à part.
@@ -404,9 +406,10 @@ const messageTypesSince = (rendered: ReturnType<typeof renderIOWithImporter>, si
 async function exportZip(
   rendered: ReturnType<typeof renderIOWithImporter>,
   collectionIds: string[],
+  options: ExportCollectionOptions = {},
 ): Promise<ArrayBuffer> {
   await act(async () => {
-    await rendered.result.current.io.exportCollections(collectionIds, {});
+    await rendered.result.current.io.exportCollections(collectionIds, options);
   });
   expect(saveAsMock).toHaveBeenCalledTimes(1);
   const zip = await JSZip.loadAsync(saveAsMock.mock.calls[0][0]);
@@ -1175,6 +1178,133 @@ describe('issue #4, lot 2 — collections mixtes dans un même ZIP', () => {
     expect(messages.filter((m) => m === 'log_collection_imported_success')).toHaveLength(3);
     expect(errorLogs(rendered)).toEqual([]);
     expect(rendered.result.current.logger.status).toBe('done');
+    rendered.unmount();
+  });
+});
+
+describe('issue #4, lot 4 — partiel déclaré produit par l’export réel (plan §4.3)', () => {
+  /** Taille UTF-8 des octets fixture, telle que la lit le stub de `getFile`. */
+  const byteLength = (name: string): number => new File([FIXTURE_FILES.get(name) ?? ''], name).size;
+
+  it('sélection partielle honorée : files[] et binaires limités au retenu, le décoché ni lu ni compté ; import en avertissement', async () => {
+    const { source, collection } = await seedLocalRoundTrip();
+    const handle = installStubHandle(makeStubDirectoryHandle());
+    const rendered = renderIOWithImporter();
+
+    // Carte de sélection façon dialogue du lot 3 : chemins relatifs au dossier.
+    const zip = await exportZip(rendered, [collection.id], {
+      localFilesSelection: { [source.id]: ['doc_page_000.png', MANIFEST_NAME] },
+    });
+
+    const loaded = await JSZip.loadAsync(zip);
+    const entries = Object.keys(loaded.files)
+      .filter((name) => !loaded.files[name].dir)
+      .sort();
+    expect(entries).toEqual(
+      [
+        zipLocalPath(source.id, 'doc_page_000.png'),
+        zipLocalPath(source.id, MANIFEST_NAME),
+        ZIP_JSON_NAME,
+      ].sort(),
+    );
+    const body = JSON.parse(
+      await (loaded.file(ZIP_JSON_NAME) as JSZip.JSZipObject).async('string'),
+    ) as Record<string, unknown>;
+    expect(body.formatVersion).toBe(1);
+    // `files[]` = sous-ensemble coché, dans l'ordre de l'inventaire référencé.
+    expect(transferredLocalFile(body).files).toEqual([
+      { path: 'doc_page_000.png', size: byteLength('doc_page_000.png') },
+      { path: MANIFEST_NAME, size: byteLength(MANIFEST_NAME) },
+    ]);
+    // Le fichier décoché n'est JAMAIS ouvert (pas de lecture, pas de plafond).
+    expect(handle.getFileHandle.mock.calls.map(([name]) => name)).not.toContain('doc_page_001.png');
+
+    // Round-trip dans un profil vierge : partiel déclaré = avertissement, jamais
+    // échec (§4.3), canevas absent nommé.
+    await wipeLocalProfile();
+    const tree = makeFakeTree();
+    stubDirectoryPicker(tree);
+    const mark = await importZip(rendered, zip);
+
+    expect((await getCollectionRepository().getById(collection.id)).ok).toBe(true);
+    expect((await getSourceRepository().getById(source.id)).ok).toBe(true);
+    expect(restoredText(tree, 'doc_page_000.png')).toBe(FIXTURE_FILES.get('doc_page_000.png'));
+    expect(restoredText(tree, 'doc_page_001.png')).toBeUndefined();
+    const since = messageTypesSince(rendered, mark);
+    expect(since).toContainEqual(['warning_import_local_partial', 'warning']);
+    expect(lastTOptions('warning_import_local_partial')).toEqual({
+      sourceId: source.id,
+      canvases: `${FOLDER_NAME}/doc_page_001.png`,
+    });
+    expect(since.filter(([, type]) => type === 'error')).toEqual([]);
+    expect(rendered.result.current.logger.status).toBe('done');
+    rendered.unmount();
+  });
+
+  it('tout décoché pour la source : ZIP sans aucune binaire, files[] vide ; import restaurable avec avertissement (écart lot 2, pas de reliaison)', async () => {
+    const { source, collection } = await seedLocalRoundTrip();
+    const handle = installStubHandle(makeStubDirectoryHandle());
+    const rendered = renderIOWithImporter();
+
+    const zip = await exportZip(rendered, [collection.id], {
+      localFilesSelection: { [source.id]: [] },
+    });
+
+    const loaded = await JSZip.loadAsync(zip);
+    expect(Object.keys(loaded.files).filter((name) => !loaded.files[name].dir)).toEqual([
+      ZIP_JSON_NAME,
+    ]);
+    const body = JSON.parse(
+      await (loaded.file(ZIP_JSON_NAME) as JSZip.JSZipObject).async('string'),
+    ) as Record<string, unknown>;
+    expect(body.formatVersion).toBe(1);
+    expect(transferredLocalFile(body).files).toEqual([]);
+    expect(handle.getFileHandle).not.toHaveBeenCalled();
+
+    await wipeLocalProfile();
+    const tree = makeFakeTree();
+    // Écart lot 2 : source à restaurer sans octets → picker pour créer le
+    // sous-dossier et donner une poignée réelle ; rien n'est écrit dessus.
+    const showDirectoryPicker = stubDirectoryPicker(tree);
+    const mark = await importZip(rendered, zip);
+
+    expect(showDirectoryPicker).toHaveBeenCalledTimes(1);
+    expect(tree.dirs.get(FOLDER_NAME)?.files.size ?? 0).toBe(0);
+    expect((await getCollectionRepository().getById(collection.id)).ok).toBe(true);
+    expect((await getSourceRepository().getById(source.id)).ok).toBe(true);
+    const since = messageTypesSince(rendered, mark);
+    expect(since).toContainEqual(['warning_import_local_partial', 'warning']);
+    expect(since.filter(([, type]) => type === 'error')).toEqual([]);
+    expect(rendered.result.current.logger.status).toBe('done');
+    rendered.unmount();
+  });
+
+  it('carte définie mais source absente de la carte = tout référencé (comportement du lot 1 intact)', async () => {
+    const { source, collection } = await seedLocalRoundTrip();
+    installStubHandle(makeStubDirectoryHandle());
+    const rendered = renderIOWithImporter();
+
+    const zip = await exportZip(rendered, [collection.id], {
+      localFilesSelection: { 'source-inconnue-de-la-carte': ['jamais-embarque.png'] },
+    });
+
+    const loaded = await JSZip.loadAsync(zip);
+    const body = JSON.parse(
+      await (loaded.file(ZIP_JSON_NAME) as JSZip.JSZipObject).async('string'),
+    ) as Record<string, unknown>;
+    expect(
+      (transferredLocalFile(body).files as { path: string }[]).map((file) => file.path),
+    ).toEqual(['doc_page_000.png', 'doc_page_001.png', MANIFEST_NAME]);
+    expect(
+      Object.keys(loaded.files)
+        .filter((name) => !loaded.files[name].dir)
+        .sort(),
+    ).toEqual(
+      [...FIXTURE_FILES.keys()]
+        .map((name) => zipLocalPath(source.id, name))
+        .concat(ZIP_JSON_NAME)
+        .sort(),
+    );
     rendered.unmount();
   });
 });

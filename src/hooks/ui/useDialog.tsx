@@ -38,6 +38,7 @@ import { CanvasScope, Scope } from '@/data/models/scope/scope';
 import { Source, SourceWithContent } from '@/data/models/source/source';
 import { Worker } from '@/data/models/worker/worker';
 import { ModifierChainData } from '@/data/utils/modifierChain';
+import { ExportCollectionOptions } from '@/hooks/data/collections/useCollectionIO';
 import { workerPlugins } from '@/state/sagas/plugins/registry';
 import { createRef, ReactNode, RefObject } from 'react';
 import { useTranslation } from 'react-i18next';
@@ -63,11 +64,12 @@ type DialogFormProps = {
   createModel: Record<string, never>;
   removeAnnotations: { scope: Scope };
   duplicateLayout: { scope: CanvasScope };
-  exportCollection: { collectionIds: string[] };
-  // Issue #4 lot 3 : dialogue « Quels fichiers locaux embarquer ? ». Le chaînage
-  // depuis `exportCollection` arrive au lot 4 ; monté seul via ce registre.
-  // Fermeture par Échap/Annuler : le `openForm` résout en `undefined`, que le
-  // lot 4 interprétera comme le repli « sans fichiers locaux » (plan §6).
+  exportCollection: { collectionIds: string[]; deferredOptions?: ExportCollectionOptions };
+  // Issue #4 lots 3–4 : dialogue « Quels fichiers locaux embarquer ? », chaîné
+  // depuis `exportCollection` depuis le lot 4 (collections contenant des sources
+  // locales uniquement). Fermeture par Échap/Annuler : le `openForm` résout en
+  // `undefined`, que le chaînage interprète comme le repli « sans fichiers
+  // locaux » (plan §6).
   exportLocalFiles: { collectionIds: string[] };
   saveModifierChain: {
     modifiers: AnyModifier[];
@@ -266,10 +268,11 @@ const useDialog = () => {
       confirmLabel: t('btn_export'),
       closeOnAction: false,
       expectsResult: false,
-      render: ({ collectionIds }, formRef) => (
+      render: ({ collectionIds, deferredOptions }, formRef) => (
         <ExportCollectionForm
           formRef={formRef}
           collectionIds={collectionIds}
+          deferredOptions={deferredOptions}
           setCanSubmit={setCanSubmit}
         />
       ),

@@ -1,8 +1,8 @@
 /**
- * Issue #4 (docs/plan-issue-4.md §4.1–4.2, docs/lots-issue-4.md lot 3) — dialogue
- * « Quels fichiers locaux embarquer ? », monté seul via le registre de
- * `useDialog` : le chaînage depuis `ExportCollectionForm` arrive au lot 4, le
- * parcours d'export existant est intact à ce lot.
+ * Issue #4 (docs/plan-issue-4.md §4.1–4.3, docs/lots-issue-4.md lots 3–4) —
+ * dialogue « Quels fichiers locaux embarquer ? », monté via le registre de
+ * `useDialog` et chaîné depuis `ExportCollectionForm` depuis le lot 4 (les
+ * exports purement distants ne le voient jamais).
  *
  * Comportement verrouillé ici :
  * - liste des fichiers RÉFÉRENCÉS par les manifestes des sources locales des
@@ -17,17 +17,23 @@
  *   état d'erreur bloquant avec repli « exporter sans les fichiers locaux »
  *   (§4.2). Échap/fermeture = même repli côté appeleur (lot 4, §6).
  *
- * Surface de callbacks (consommée au lot 4 seulement) : `onConfirm(selection)`
+ * Surface de callbacks (fixée au lot 3, consommée au lot 4) : `onConfirm(selection)`
  * avec, par source locale, les chemins retenus relatifs à `<folderName>/`
  * (tableau vide = tout décoché, « partiel déclaré » §4.3) ; `onFallback()` pour
  * le repli, qui ferme aussi le dialogue (pas de soumission de formulaire).
+ * Depuis le lot 4, soumettre une sélection partielle exige une **confirmation
+ * unique avant génération** (§4.3) : le premier clic mène un avertissement
+ * inline nommant les canevas exclus, la confirmation (bouton ou seconde
+ * soumission) produit le ZIP ; le dialogue ne se rouvrant pas à l'identique
+ * (slot unique de l'`AlertDialogContext`), cette confirmation est inline et non
+ * un dialogue de plus.
  */
 import Loading from '@/components/common/Loading';
 import { Button } from '@/components/ui/button';
 import { Checkbox } from '@/components/ui/checkbox';
 import { Label } from '@/components/ui/label';
 import { getFile, getLabel } from '@/data/utils/canvas';
-import { collectReferencedLocalFiles } from '@/data/utils/collectionArchive';
+import { collectReferencedLocalFiles, LocalFilesSelection } from '@/data/utils/collectionArchive';
 import { FilePermissionDeniedError } from '@/data/utils/errors';
 import { MAX_LOCAL_FILES_SIZE } from '@/hooks/data/collections/useCollectionIO';
 import { useCollectionLocalSources } from '@/hooks/data/collections/useCollectionLocalSources';
@@ -36,13 +42,6 @@ import { getErrorMessage } from '@/utils/utils';
 import { AnnotationPage, Canvas, Manifest } from '@iiif/presentation-3';
 import { FormEvent, useEffect, useId, useMemo, useState } from 'react';
 import { useTranslation } from 'react-i18next';
-
-/**
- * Sélection retournée par le dialogue : par id de source locale, les fichiers
- * embarqués (chemins relatifs à `<folderName>/`, dans l'ordre de l'inventaire
- * référencé). Un tableau vide déclare le « partiel » pour cette source (§4.3).
- */
-export type LocalFilesSelection = Record<string, string[]>;
 
 /** Résultat du dialogue dans le registre (`expectsResult`), consommé au lot 4. */
 export type ExportLocalFilesDialogResult =
@@ -140,6 +139,10 @@ const ExportLocalFilesForm = ({
   const { localSources, isLoading } = useCollectionLocalSources(collectionIds);
   const [phase, setPhase] = useState<Phase>({ kind: 'loading' });
   const [checkedBySource, setCheckedBySource] = useState<Record<string, Set<string>>>({});
+  // Étape de confirmation unique du partiel déclaré (§4.3, lot 4) : le premier
+  // essai de soumission avec des fichiers décochés ne fait que dérouler
+  // l'avertissement.
+  const [awaitingConfirmation, setAwaitingConfirmation] = useState(false);
   const baseId = useId();
 
   // Ouverture du dialogue : permission puis tailles des fichiers référencés.
@@ -249,10 +252,9 @@ const ExportLocalFilesForm = ({
     });
   };
 
-  function handleSubmit(event: FormEvent<HTMLFormElement>) {
-    event.preventDefault();
+  const buildSelection = (): LocalFilesSelection | undefined => {
     if (phase.kind !== 'ready') {
-      return;
+      return undefined;
     }
     const selection: LocalFilesSelection = {};
     for (const source of phase.sources) {
@@ -261,7 +263,50 @@ const ExportLocalFilesForm = ({
         .filter((file) => checked?.has(file.path) === true)
         .map((file) => file.path);
     }
-    onConfirm(selection);
+    return selection;
+  };
+
+  // Canevas dont une page/vignette référencée est décochée : ce qu'avertira
+  // l'import (§5.6), énoncé ici à la confirmation unique (§4.3).
+  const excludedCanvases = useMemo(() => {
+    if (phase.kind !== 'ready') {
+      return [];
+    }
+    const labels: string[] = [];
+    for (const source of phase.sources) {
+      const checked = checkedBySource[source.sourceId];
+      for (const file of source.files) {
+        if (checked?.has(file.path) !== true) {
+          for (const label of file.canvases) {
+            if (!labels.includes(label)) {
+              labels.push(label);
+            }
+          }
+        }
+      }
+    }
+    return labels;
+  }, [phase, checkedBySource]);
+
+  const isPartial = totals.selectedCount < totals.totalCount;
+
+  const submitSelection = (): void => {
+    const selection = buildSelection();
+    if (selection !== undefined) {
+      onConfirm(selection);
+    }
+  };
+
+  function handleSubmit(event: FormEvent<HTMLFormElement>) {
+    event.preventDefault();
+    if (phase.kind !== 'ready') {
+      return;
+    }
+    if (isPartial && !awaitingConfirmation) {
+      setAwaitingConfirmation(true);
+      return;
+    }
+    submitSelection();
   }
 
   const handleFallback = (): void => {
@@ -342,6 +387,16 @@ const ExportLocalFilesForm = ({
                 limit: numberFormatter.format(MAX_LOCAL_FILES_SIZE / 1_000_000),
               })}
             </p>
+          )}
+          {isPartial && awaitingConfirmation && (
+            <div className='flex flex-col gap-1' role='status'>
+              <p className='text-sm text-warning'>
+                {t('warning_export_local_partial', { canvases: excludedCanvases.join(', ') })}
+              </p>
+              <Button variant='warning' size='soft' onClick={submitSelection}>
+                {t('btn_confirm_partial_export')}
+              </Button>
+            </div>
           )}
         </div>
       )}

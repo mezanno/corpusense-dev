@@ -260,6 +260,8 @@
   "label_export_local_files_summary": "Fichiers sélectionnés : {{selected}} / {{total}}",
   "label_export_local_files_total": "Taille totale sélectionnée : {{size}}",
   "warning_export_local_files_size": "Attention : la taille sélectionnée dépasse le plafond de {{limit}} Mo ; l'export sera refusé.",
+  "warning_export_local_partial": "Des fichiers référencés ne seront pas embarqués : les pages de ces canevas seront absentes de l'archive ({{canvases}}). Confirmer l'export partiel ?",
+  "btn_confirm_partial_export": "Confirmer l'export partiel",
   "info_export_local_files_none": "Aucun fichier local référencé par ces collections.",
   "unit_size_bytes": "{{size}} o",
   "unit_size_kb": "{{size}} Ko",

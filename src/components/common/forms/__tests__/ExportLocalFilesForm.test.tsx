@@ -13,7 +13,8 @@
  * Verrous de la carte : état par défaut tout coché avec tailles affichées,
  * décochage (sélection soumise + total recalculé), bouton de repli, ouverture
  * avec permission refusée → état d'erreur bloquant + repli, groupement par
- * source, absence de source locale.
+ * source, absence de source locale. Depuis le lot 4, une sélection partielle
+ * passe par la confirmation unique du « partiel déclaré » (§4.3) avant `onConfirm`.
  */
 import manifestFixture from '@/__tests__/manifest.json';
 import { useTranslation as i18nTestStub } from '@/__tests__/react-i18next';
@@ -210,7 +211,7 @@ describe('ExportLocalFilesForm', () => {
     expect(onConfirm).toHaveBeenCalledWith({ 'source-a': ALL_A });
   });
 
-  it('décocher un fichier l’exclut de la sélection et recalcule le total', async () => {
+  it('décocher un fichier l’exclut de la sélection, recalcule le total et exige une confirmation', async () => {
     const user = userEvent.setup();
     const { formRef, onConfirm } = setup([SOURCE_A]);
     const group = await screen.findByRole('group', { name: 'Document A' });
@@ -222,11 +223,35 @@ describe('ExportLocalFilesForm', () => {
       size: numberFormatter.format(1.7),
     });
 
+    // Premier essai de soumission : la confirmation unique du partiel déclaré
+    // s'affiche (lot 4, §4.3) ; rien n'est confirmé.
     fireEvent.submit(formRef.current!);
+    expect(await screen.findByText('warning_export_local_partial')).toBeInTheDocument();
+    expect(onConfirm).not.toHaveBeenCalled();
 
+    await user.click(screen.getByRole('button', { name: 'btn_confirm_partial_export' }));
     await waitFor(() => expect(onConfirm).toHaveBeenCalledTimes(1));
     expect(onConfirm).toHaveBeenCalledWith({
       'source-a': [THUMB_FILE, 'doc_page_01.png', MANIFEST_NAME],
+    });
+  });
+
+  it('la confirmation nomme les canevas exclus et une seconde soumission équivaut au bouton', async () => {
+    const { formRef, onConfirm } = setup([SOURCE_A]);
+    const group = await screen.findByRole('group', { name: 'Document A' });
+
+    fireEvent.click(within(group).getByRole('checkbox', { name: /doc_thumbnail\.png/ }));
+    fireEvent.submit(formRef.current!);
+    await screen.findByText('warning_export_local_partial');
+    // La vignette est partagée par les deux pages (cf. inventaire).
+    expect(lastTOptions('warning_export_local_partial')).toEqual({ canvases: 'Page 1, Page 2' });
+
+    // Seconde soumission (le bouton « Exporter » du dialogue) : même issue que
+    // le bouton de confirmation — une confirmation UNIQUE.
+    fireEvent.submit(formRef.current!);
+    await waitFor(() => expect(onConfirm).toHaveBeenCalledTimes(1));
+    expect(onConfirm).toHaveBeenCalledWith({
+      'source-a': ['doc_page_01.png', 'doc_page_02.png', MANIFEST_NAME],
     });
   });
 
@@ -287,7 +312,10 @@ describe('ExportLocalFilesForm', () => {
       size: numberFormatter.format(11.8),
     });
 
+    // Partiel déclaré (un seul fichier décoché) : confirmation avant génération.
     fireEvent.submit(formRef.current!);
+    await screen.findByText('warning_export_local_partial');
+    await user.click(screen.getByRole('button', { name: 'btn_confirm_partial_export' }));
 
     await waitFor(() => expect(onConfirm).toHaveBeenCalledTimes(1));
     expect(onConfirm).toHaveBeenCalledWith({

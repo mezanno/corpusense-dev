@@ -15,6 +15,16 @@ export const zipEntryKey = (sourceId: string, folderName: string, path: string):
   `sources/${sourceId}/${folderName}/${path}`;
 
 /**
+ * Sélection de fichiers locaux à embarquer (issue #4, plan §4.1–4.3, contrat
+ * figé au lot 3 et consommé au lot 4) : par id de source locale, les chemins
+ * retenus RELATIFS à `<folderName>/`, dans l'ordre de l'inventaire référencé.
+ * Interprétée par `useCollectionIO.exportCollections` (option
+ * `localFilesSelection`) : source absente de l'objet = tout ce qu'elle référence
+ * (le lot 1) ; tableau vide = tout décoché, « partiel déclaré » (§4.3).
+ */
+export type LocalFilesSelection = Record<string, string[]>;
+
+/**
  * Fichiers référencés par le manifeste d'une source locale (plan §3) : ids de
  * canevas et de vignettes sous la forme `<folderName>/<fichier>` (cf.
  * `usePdfConverter` → `generateManifest`), plus le fichier disque du manifeste

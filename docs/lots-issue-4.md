@@ -315,7 +315,7 @@ marqueur non documenté.
 | 1   | fait    | 2026-12-16 (cette session — octets référencés dans le ZIP)                             |
 | 2   | fait    | 2026-12-16 (cette session — import v1, restauration sur disque, round-trip verrouillé) |
 | 3   | fait    | 2026-12-16 (cette session — `ExportLocalFilesForm` autonome + registre)                |
-| 4   | à faire | —                                                                                      |
+| 4   | fait    | 2026-12-16 (cette session — chaînage du dialogue et sélection honorée)                 |
 | 5   | à faire | —                                                                                      |
 | 6   | à faire | —                                                                                      |
 | 7   | à faire | —                                                                                      |
@@ -448,3 +448,41 @@ marqueur non documenté.
     sources) est distingué par `getByRole('group', { name: sourceName })` —
     le nom de la source est rendu en texte littéral dans la `legend`, la
     taille et les canevas portent des clés i18n assertées via le stub `t`.
+- **Lot 4 — précisions d'implémentation (aucun blocage)** :
+  - Le chaînage est en **deux passes** : le slot unique de l'`AlertDialogContext`
+    (contrat verrouillé par `useDialog.test.tsx` — la seconde ouverture remplace
+    la première) démonte `ExportCollectionForm` quand `exportLocalFiles`
+    s'ouvre. Exécuter l'export depuis la continuation de ce `onSubmit` démonté
+    perdrait le bilan (logs, progression, erreurs de plafond et échecs
+    bloquants) — un « faux succès » côté UI, ce que l'issue combat. `onSubmit`
+    enchaîne donc, puis **rouvre** `openForm('exportCollection', {
+collectionIds, deferredOptions })` : l'instance différée ne rend que les
+    panneaux et lance `exportCollections` à son montage (garde `useRef` contre
+    le double montage StrictMode). Le parcours sans local — une seule passe,
+    `exportCollections(collectionIds, values)` — est strictement inchangé :
+    `e2e/export.spec.ts` vert, non modifié.
+  - Le type `LocalFilesSelection` a **déménagé** de `ExportLocalFilesForm.tsx`
+    vers `data/utils/collectionArchive.ts` : la couche hook/data ne peut pas
+    importer depuis `components/` (sens de dépendance observé partout dans le
+    dépôt).
+  - La confirmation unique du partiel déclaré (§4.3) est **inline** dans le
+    dialogue de sélection : avertissement nommant les canevas exclus et bouton
+    dédié ; la seconde soumission (bouton « Exporter » du pied de dialogue) y
+    équivaut. Un dialogue de confirmation supplémentaire passerait par le slot
+    unique, démonterait le dialogue de sélection et ferait perdre la liste en
+    cours d'édition. La bascule d'un cochage ne referme pas l'avertissement :
+    tant que la sélection reste partielle, il s'affiche et sa liste de canevas
+    est recalculée en direct.
+  - Sémantique de `localFilesSelection` côté hook : carte définie mais source
+    absente de la carte = **tout référencé** pour cette source (voie
+    programmatique et comportement du lot 1 intacts) ; tableau vide = tout
+    décoché (`files[]` vide, importable en avertissement — écart du lot 2
+    « source à restaurer sans octets »). Les fichiers non retenus ne sont
+    jamais ouverts (`getFile` non appelé) ni comptés au plafond §4.4.
+  - Échap/Annuler sur le dialogue chaîné (résolution `undefined`, contrat figé
+    au lot 3) est traduit par le chaînage en repli `{ includeLocalFiles: false }`
+    (plan §6).
+  - La détection du chaînage verrouille le bouton de confirmation pendant le
+    chargement des contents (`setCanSubmit(!isLoading)`) : soumettre avant la
+    fin de la lecture de la base ferait sauter l'étape de sélection sur une
+    collection locale.

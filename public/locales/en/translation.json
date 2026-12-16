@@ -260,6 +260,8 @@
   "label_export_local_files_summary": "Selected files: {{selected}} / {{total}}",
   "label_export_local_files_total": "Selected total size: {{size}}",
   "warning_export_local_files_size": "Warning: the selected size exceeds the {{limit}} MB cap; the export will be refused.",
+  "warning_export_local_partial": "Some referenced files will not be included: the pages of these canvases will be missing from the archive ({{canvases}}). Confirm the partial export?",
+  "btn_confirm_partial_export": "Confirm partial export",
   "info_export_local_files_none": "No local file is referenced by these collections.",
   "unit_size_bytes": "{{size}} B",
   "unit_size_kb": "{{size}} KB",
