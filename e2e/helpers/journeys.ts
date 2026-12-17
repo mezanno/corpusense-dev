@@ -1,6 +1,6 @@
 import { Page, expect } from '@playwright/test';
 import { E2E_IMAGE_SERVICE_URL, E2E_MANIFEST_URL } from './fixtures';
-import { E2E_PDF_NAME } from './local-files';
+import { E2E_PDF_NAME, E2E_PDF_PAGE_COUNT } from './local-files';
 import {
   ADD_NEW_DOCUMENT,
   ADD_TO_LIBRARY,
@@ -13,6 +13,7 @@ import {
   BTN_CREATE,
   BTN_EXPORT_COLLECTION,
   BTN_EXTRACT_AND_GENERATE,
+  BTN_IMPORT_COLLECTION,
   BTN_OPEN,
   BTN_SAVE,
   BTN_SELECT_PDF,
@@ -20,6 +21,7 @@ import {
   COLLECTION_NAME_LABEL,
   CREATE_COLLECTION,
   CREATE_FROM_SELECTION,
+  DEFINE_SELECTION_END,
   DEFINE_SELECTION_START,
   INFO_DONE,
   LOAD_MANIFEST_STEP_1,
@@ -81,31 +83,42 @@ export async function importFixtureManifest(page: Page): Promise<void> {
 
 /**
  * S2 (partie création) — depuis la bibliothèque : ouvrir l'explorateur de la
- * source importée, sélectionner le canvas unique, créer une collection nommée
- * depuis la sélection. Le nom est saisi au clavier (`pressSequentially`) :
- * `fill` n'active pas la validation react-hook-form du dialogue (enseignement
- * spike S2) et ce geste reproduit l'usage réel.
+ * source, sélectionner les canvas demandés, créer une collection nommée depuis
+ * la sélection. Le nom est saisi au clavier (`pressSequentially`) : `fill`
+ * n'active pas la validation react-hook-form du dialogue (enseignement spike S2)
+ * et ce geste reproduit l'usage réel.
+ * Noyau partagé par `createCollectionFromSource` (IIIF, canvas unique — choix
+ * « début » seul, comme au spike S2) et `createCollectionFromLocalSource`
+ * (issue #4 lot 6 : plage début→fin pour embarquer les deux pages du PDF).
  */
-export async function createCollectionFromSource(
+async function createCollectionFromCardLink(
   page: Page,
+  sourceRoute: string,
+  cardName: string,
   collectionName: string,
+  canvasCount: number,
 ): Promise<void> {
-  await page.goto('/iiifSources');
+  await page.goto(sourceRoute);
   // La zone cliquable de la carte est un lien de navigation (ManifestCard → Link).
-  const sourceCard = page.getByRole('link', { name: MANIFEST_FIXTURE_TITLE });
+  const sourceCard = page.getByRole('link', { name: cardName });
   await expect(sourceCard).toBeVisible();
   await sourceCard.click();
   await expect(page).toHaveURL(/\/manifest\?manifestId=/);
 
-  // Sélection du canvas unique dans la galerie (clic droit → « définir le début »).
+  // Sélection des canvas dans la galerie (clic droit → « début », puis « fin »
+  // sur le dernier quand la plage doit couvrir plusieurs pages).
   const gallery = page.getByRole('region', { name: CANVAS_GALLERY });
-  const canvasItem = gallery.getByRole('listitem').first();
-  await expect(canvasItem).toBeVisible();
-  await canvasItem.click({ button: 'right' });
+  const canvasItems = gallery.getByRole('listitem');
+  await expect(canvasItems).toHaveCount(canvasCount);
+  await canvasItems.first().click({ button: 'right' });
   await page.getByRole('menuitem', { name: DEFINE_SELECTION_START }).click();
+  if (canvasCount > 1) {
+    await canvasItems.last().click({ button: 'right' });
+    await page.getByRole('menuitem', { name: DEFINE_SELECTION_END }).click();
+  }
 
   // Second clic droit : le menu propose désormais la création depuis la sélection.
-  await canvasItem.click({ button: 'right' });
+  await canvasItems.last().click({ button: 'right' });
   await page.getByRole('menuitem', { name: CREATE_FROM_SELECTION }).click();
 
   // Dialogue « Créer une nouvelle collection ».
@@ -118,6 +131,45 @@ export async function createCollectionFromSource(
   await expect(createButton).toBeEnabled();
   await createButton.click();
   await expect(dialog).toBeHidden();
+}
+
+/**
+ * S2 (partie création) — depuis la bibliothèque : ouvrir l'explorateur de la
+ * source importée, sélectionner le canvas unique, créer une collection nommée
+ * depuis la sélection. Le nom est saisi au clavier (`pressSequentially`) :
+ * `fill` n'active pas la validation react-hook-form du dialogue (enseignement
+ * spike S2) et ce geste reproduit l'usage réel.
+ */
+export async function createCollectionFromSource(
+  page: Page,
+  collectionName: string,
+): Promise<void> {
+  await createCollectionFromCardLink(
+    page,
+    '/iiifSources',
+    MANIFEST_FIXTURE_TITLE,
+    collectionName,
+    1,
+  );
+}
+
+/**
+ * Issue #4 (lot 6) — variante locale : collection créée depuis la source issue
+ * de la conversion PDF, sur la PLAGE complète des canvas (début sur la page 1,
+ * fin sur la page 2) pour que l'archive embarque et restaure chaque page.
+ * Pré-condition : `convertFixturePdf` exécuté dans le même contexte.
+ */
+export async function createCollectionFromLocalSource(
+  page: Page,
+  collectionName: string,
+): Promise<void> {
+  await createCollectionFromCardLink(
+    page,
+    '/localSources',
+    E2E_PDF_NAME,
+    collectionName,
+    E2E_PDF_PAGE_COUNT,
+  );
 }
 
 /**
@@ -279,4 +331,24 @@ export async function convertFixturePdf(page: Page): Promise<void> {
   await dialog.getByRole('button', { name: ADD_TO_LIBRARY }).click();
   await expect(dialog).toBeHidden();
   await expect(page.getByRole('link', { name: E2E_PDF_NAME })).toBeVisible();
+}
+
+/**
+ * Issue #4 (lot 6) — import d'un ZIP de collections depuis /collections :
+ * dialogue → fichier passé au champ `input[type=file]` du formulaire (le picker
+ * natif de fichiers n'est pas pilotable par Playwright ; l'API `setInputFiles`
+ * est l'équivalent documenté du geste utilisateur) → confirmation → post-condition
+ * appelant (les logs du bilan dans le LoggerPanel du dialogue, qui reste ouvert).
+ */
+export async function importCollectionsZip(page: Page, zip: Buffer): Promise<void> {
+  await page.goto('/collections');
+  await page.getByRole('button', { name: BTN_IMPORT_COLLECTION }).click();
+  const dialog = page.getByRole('alertdialog');
+  await expect(dialog.getByRole('heading', { name: BTN_IMPORT_COLLECTION })).toBeVisible();
+  await dialog
+    .locator('input[type="file"]')
+    .setInputFiles({ name: 'exported_collections.zip', mimeType: 'application/zip', buffer: zip });
+  const confirm = dialog.getByRole('button', { name: BTN_IMPORT_COLLECTION });
+  await expect(confirm).toBeEnabled();
+  await confirm.click();
 }

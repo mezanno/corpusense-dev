@@ -317,7 +317,7 @@ marqueur non documenté.
 | 3   | fait    | 2026-12-16 (cette session — `ExportLocalFilesForm` autonome + registre)                          |
 | 4   | fait    | 2026-12-16 (cette session — chaînage du dialogue et sélection honorée)                           |
 | 5   | fait    | 2026-12-17 (cette session — socle OPFS : pickers substitués, fixture PDF, épreuve de conversion) |
-| 6   | à faire | —                                                                                                |
+| 6   | fait    | 2026-12-17 (cette session — scénario E2E aller-retour complet, dix exécutions vertes)            |
 | 7   | à faire | —                                                                                                |
 | 8   | à faire | —                                                                                                |
 
@@ -531,3 +531,49 @@ collectionIds, deferredOptions })` : l'instance différée ne rend que les
     (discriminant `type` au sommet, pas d'emballage `.content`) — découvert au
     premier run, consigné ici car la relecture du lot 6 s'appuiera sur le même
     format.
+- **Lot 6 — précisions d'implémentation (aucun blocage)** :
+  - Règle des dix exécutions : la commande
+    `npx playwright test e2e/local-export-import.spec.ts --repeat-each=10 --workers=1`
+    est **verte (20/20, 3 min 24 s)**, plus la suite E2E complète (24 tests)
+    verte sans modification des specs existantes. Note d'exécution :
+    `--repeat-each=10` avec les 10 workers par défaut met dix conversions PDF
+    de front et affame le rendu (`pdfjs` en headless) — les échecs obtenus en
+    parallèle ne sont pas des échecs du parcours ; la discipline déjà consignée
+    dans `developpement.md` (dix passages, un worker) s'applique donc avec
+    `--workers=1`.
+  - Aller-retour en **deux tests séquentiels** d'un même fichier : le profil
+    source (contexte partagé des deux tests, pattern `export.spec.ts`) construit
+    la matière (conversion → collection des DEUX pages via début/fin de
+    sélection → annotation de contrôle → export chaîné, sélection par défaut)
+    et capture le ZIP en mémoire ; le second test crée un **contexte neuf**
+    (IndexedDB et OPFS vierges — l'isolation vérifiée au lot 5 est la porte
+    d'entrée du profil vierge) et n'utilise jamais le fichier `sample.pdf` ni
+    `e2e-out/` comme source : preuve « sans répertoire d'origine » par
+    l'absence — le seed du stub recrée `e2e-out/` vide au premier picker, et la
+    restauration écrit dans `e2e-dest/<folderName>/`.
+  - Frontière E2E de l'import d'archive : le ZIP arrive par
+    `setInputFiles` sur le `input[type=file]` du dialogue (cible hors rôle,
+    documentée dans la spec — le picker natif de fichiers n'est pas pilotable,
+    constat lot 5) ; tout le reste du scénario est asserté par rôles
+    accessibles, libellés FR et logs FR du bilan (§5.6) ; l'assertion
+    « l'image est affichée » est **pixel** (`e2e/helpers/screenshots.ts`, PNG
+    décodé sans dépendance nouvelle) : le `aria-label` que
+    `CanvasViewerOSDContent` passe à `OpenSeadragonViewer` n'est pas rendu dans
+    le DOM (vérifié au spike) et une image `blob:` ne produit ni rôle ni
+    réponse réseau observables (constat Q9) ; la zone est ciblée par la classe
+    de contrat de la librairie (`div.openseadragon-container`), et la capture
+    centrée 60×40 exclut les contrôles OSD. Les deux canevas doivent rendre des
+    pixels DIFFÉRENTS : preuve que c'est bien l'image de chaque page qui
+    s'affiche, pas une seule restauration croisée.
+  - Journeys : `createCollectionFromSource` est refactoré en un noyau partagé
+    `createCollectionFromCardLink` (route + carte + nombre de canvas) — le
+    parcours IIIF historique est strictement inchangé (specs existantes vertes
+    sans modification) ; la variante locale sélectionne la PLAGE début→fin
+    (menu `menu_define_end`, jamais exercé en E2E jusque-là). Le chaînage
+    export (dialogue du lot 4 exercé pour la première fois en navigateur réel)
+    est inline dans la spec, qui vérifie entre les deux clics l'état « tous
+    cochés » et le bouton de repli.
+  - Détail de preuve : le regex `log_collection_imported_success` n'est pas
+    ancré — le LoggerPanel préfixe chaque ligne de son horodatage — et le
+    « fichier » nommé dans le log est l'**entrée JSON de l'archive**, pas
+    `exported_collections.zip` (contrat des lots 1–2 tel quel, non corrigé).
