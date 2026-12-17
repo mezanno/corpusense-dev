@@ -15,10 +15,14 @@
  * avec permission refusée → état d'erreur bloquant + repli, groupement par
  * source, absence de source locale. Depuis le lot 4, une sélection partielle
  * passe par la confirmation unique du « partiel déclaré » (§4.3) avant `onConfirm`.
+ * Ajoutés au lot 8 : variante « fichier illisible » de l'état bloquant et
+ * avertissement de prévention au-delà du plafond §4.4 (branches livrées au
+ * lot 3 sans test nominatif).
  */
 import manifestFixture from '@/__tests__/manifest.json';
 import { useTranslation as i18nTestStub } from '@/__tests__/react-i18next';
 import { SourceWithContent } from '@/data/models/source/source';
+import { MAX_LOCAL_FILES_SIZE } from '@/hooks/data/collections/useCollectionIO';
 import { Manifest } from '@iiif/presentation-3';
 import { fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
@@ -59,6 +63,13 @@ const numberFormatter = new Intl.NumberFormat(undefined, { maximumFractionDigits
 const fileOfSize = (name: string, bytes: number): File =>
   new File(['x'.repeat(Math.max(0, bytes))], name, { type: 'image/png' });
 
+/** Faux `File` déclarant `bytes` sans les porter (le `File.size` seul est exercé). */
+const fileDeclaringSize = (name: string, bytes: number): File => {
+  const file = new File(['x'], name, { type: 'image/png' });
+  Object.defineProperty(file, 'size', { value: bytes });
+  return file;
+};
+
 /** Inventaire d'une source : 2 pages, une vignette commune, le manifeste disque. */
 const PAGE_FILES = { 'doc_page_01.png': 1200, 'doc_page_02.png': 4800 };
 const THUMB_FILE = 'doc_thumbnail.png';
@@ -95,6 +106,7 @@ const makeManifest = (folderName: string): Manifest =>
 const makeHandle = (
   folderName: string,
   permission: 'granted' | 'denied',
+  options?: { sizes?: Record<string, number>; unreadable?: string[] },
 ): FileSystemDirectoryHandle => {
   const files: Record<string, File> = {
     ...Object.fromEntries(
@@ -103,6 +115,9 @@ const makeHandle = (
     [THUMB_FILE]: fileOfSize(THUMB_FILE, 300),
     [MANIFEST_NAME]: fileOfSize(MANIFEST_NAME, MANIFEST_FILE_BYTES),
   };
+  for (const [name, size] of Object.entries(options?.sizes ?? {})) {
+    files[name] = fileDeclaringSize(name, size);
+  }
   return {
     name: folderName,
     queryPermission: vi.fn(() =>
@@ -112,7 +127,16 @@ const makeHandle = (
       Promise.resolve(permission === 'granted' ? ('granted' as const) : ('denied' as const)),
     ),
     getFileHandle: vi.fn((filename: string) =>
-      Promise.resolve({ getFile: () => Promise.resolve(files[filename]) }),
+      options?.unreadable?.includes(filename) === true
+        ? Promise.resolve({
+            // Échec de lecture en frontière API navigateur : `getFile()` rejette
+            // comme le fait l'implémentation réelle (DOMException `NotReadableError`).
+            getFile: () =>
+              Promise.reject(
+                new DOMException(`stub : fichier illisible ${filename}`, 'NotReadableError'),
+              ),
+          })
+        : Promise.resolve({ getFile: () => Promise.resolve(files[filename]) }),
     ),
   } as unknown as FileSystemDirectoryHandle;
 };
@@ -122,6 +146,7 @@ const makeLocalSource = (
   name: string,
   folderName: string,
   permission: 'granted' | 'denied' = 'granted',
+  options?: { sizes?: Record<string, number>; unreadable?: string[] },
 ): SourceWithContent => ({
   id: sourceId,
   createdAt: FIXED_DATE,
@@ -140,7 +165,7 @@ const makeLocalSource = (
       folderName,
       manifestName: MANIFEST_NAME,
       timestamp: 1,
-      outputDirectoryHandle: makeHandle(folderName, permission),
+      outputDirectoryHandle: makeHandle(folderName, permission, options),
     },
   },
 });
@@ -295,6 +320,56 @@ describe('ExportLocalFilesForm', () => {
     await user.click(screen.getByRole('button', { name: 'btn_export_without_local_files' }));
     expect(onFallback).toHaveBeenCalledTimes(1);
     expect(onConfirm).not.toHaveBeenCalled();
+  });
+
+  it('fichier illisible à l’ouverture : état d’erreur bloquant nommant le dossier (variante _read), repli proposé', async () => {
+    const user = userEvent.setup();
+    const source = makeLocalSource('source-a', 'Document A', 'converted-a', 'granted', {
+      unreadable: [THUMB_FILE],
+    });
+    const { setCanSubmit, onConfirm, onFallback } = setup([source]);
+
+    const alert = await screen.findByRole('alert');
+    expect(alert).toHaveTextContent('error_export_local_files_read');
+    // Message porté par la phase d'erreur : `getErrorMessage` de la DOMException
+    // (préfixage dépend de l'implémentation — on assert le contenu, pas la forme).
+    expect(lastTOptions('error_export_local_files_read')).toMatchObject({
+      folder: 'converted-a',
+    });
+    expect(String(lastTOptions('error_export_local_files_read')?.['error'])).toContain(
+      `illisible ${THUMB_FILE}`,
+    );
+    // Bloquant au même titre que le refus de permission : ni liste, ni confirmation.
+    expect(screen.queryAllByRole('checkbox')).toHaveLength(0);
+    expect(setCanSubmit).toHaveBeenLastCalledWith(false);
+
+    await user.click(screen.getByRole('button', { name: 'btn_export_without_local_files' }));
+    expect(onFallback).toHaveBeenCalledTimes(1);
+    expect(onConfirm).not.toHaveBeenCalled();
+  });
+
+  it('somme cochée au-delà du plafond §4.4 : avertissement de prévention nommant la limite, sans blocage ; disparaît au décochage', async () => {
+    const user = userEvent.setup();
+    const source = makeLocalSource('source-a', 'Document A', 'converted-a', 'granted', {
+      sizes: { 'doc_page_02.png': MAX_LOCAL_FILES_SIZE + 1 },
+    });
+    const { formRef, onConfirm } = setup([source]);
+
+    const group = within(await screen.findByRole('group', { name: 'Document A' }));
+    expect(await screen.findByText('warning_export_local_files_size')).toBeInTheDocument();
+    expect(lastTOptions('warning_export_local_files_size')).toEqual({
+      limit: numberFormatter.format(MAX_LOCAL_FILES_SIZE / 1_000_000),
+    });
+    expect(group.getByRole('checkbox', { name: /doc_page_02\.png/ })).toBeChecked();
+
+    // Sans blocage ici (le refus est porté par l'export — écart du lot 1) :
+    // tout coché, pas d'étape de confirmation, la sélection est soumise.
+    fireEvent.submit(formRef.current!);
+    await waitFor(() => expect(onConfirm).toHaveBeenCalledTimes(1));
+
+    // Décocher le fichier démesuré recalcul le total et fait lever l'avertissement.
+    await user.click(group.getByRole('checkbox', { name: /doc_page_02\.png/ }));
+    expect(screen.queryByText('warning_export_local_files_size')).not.toBeInTheDocument();
   });
 
   it('groupne par source et sélectionne indépendamment', async () => {

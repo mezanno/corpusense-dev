@@ -309,17 +309,17 @@ marqueur non documenté.
 
 ## Avancement
 
-| Lot | Statut  | Session de réalisation                                                                           |
-| --- | ------- | ------------------------------------------------------------------------------------------------ |
-| 0   | fait    | 2026-12-15 (cette session — schémas v1, aucun changement de comportement)                        |
-| 1   | fait    | 2026-12-16 (cette session — octets référencés dans le ZIP)                                       |
-| 2   | fait    | 2026-12-16 (cette session — import v1, restauration sur disque, round-trip verrouillé)           |
-| 3   | fait    | 2026-12-16 (cette session — `ExportLocalFilesForm` autonome + registre)                          |
-| 4   | fait    | 2026-12-16 (cette session — chaînage du dialogue et sélection honorée)                           |
-| 5   | fait    | 2026-12-17 (cette session — socle OPFS : pickers substitués, fixture PDF, épreuve de conversion) |
-| 6   | fait    | 2026-12-17 (cette session — scénario E2E aller-retour complet, dix exécutions vertes)            |
-| 7   | fait    | 2026-12-17 (cette session — docs de référence du format v1 : architecture §7 + D-016)            |
-| 8   | à faire | —                                                                                                |
+| Lot | Statut | Session de réalisation                                                                           |
+| --- | ------ | ------------------------------------------------------------------------------------------------ |
+| 0   | fait   | 2026-12-15 (cette session — schémas v1, aucun changement de comportement)                        |
+| 1   | fait   | 2026-12-16 (cette session — octets référencés dans le ZIP)                                       |
+| 2   | fait   | 2026-12-16 (cette session — import v1, restauration sur disque, round-trip verrouillé)           |
+| 3   | fait   | 2026-12-16 (cette session — `ExportLocalFilesForm` autonome + registre)                          |
+| 4   | fait   | 2026-12-16 (cette session — chaînage du dialogue et sélection honorée)                           |
+| 5   | fait   | 2026-12-17 (cette session — socle OPFS : pickers substitués, fixture PDF, épreuve de conversion) |
+| 6   | fait   | 2026-12-17 (cette session — scénario E2E aller-retour complet, dix exécutions vertes)            |
+| 7   | fait   | 2026-12-17 (cette session — docs de référence du format v1 : architecture §7 + D-016)            |
+| 8   | fait   | 2026-12-17 (cette session — clôture : limites et renvois, suivi, rétablissement des garde-fous)  |
 
 ## Écarts
 
@@ -598,3 +598,72 @@ collectionIds, deferredOptions })` : l'instance différée ne rend que les
     (`1_500_000_000` octets, la constante elle-même) — pour que le document de
     référence ne puisse pas diverger de la constante par un arrondi de lecture
     (l'UI, elle, l'affiche en Mo via les clés i18n, cf. écart du lot 3).
+- **Lot 8 — clôture : garde-fous rétablis et relecture croisée (aucun blocage)** :
+  - **Trois tests du lot 1 perdus à la réécriture du lot 2** : la
+    caractérisation inversée du lot 1 contenait les réflexions côté hook du
+    repli `includeLocalFiles: false` (forme historique du ZIP, `files[]` vide,
+    `formatVersion` conservé, `log_local_files_excluded`), du refus de
+    permission (échec bloquant nommant le dossier, `error_export_local_permission`)
+    et du plafond §4.4 (refus de l'export entier, aucun ZIP, statut `error`) ;
+    la réécriture en `localSourcesRoundTrip.test.tsx` du lot 2 ne les a pas
+    reportés, alors que la matrice du plan §7 les exige et que la carte du lot 1
+    nommait le test de repli. Rétablis au lot 8 dans le fichier de round-trip
+    (describe « issue #4, lot 1 — réflexions du comportement d'export côté hook
+    (rétablis au lot 8) »), plus une **quatrième voie** aussi sans test
+    nominatif depuis le lot 1 : le fichier illisible à l'export
+    (`error_export_local_read`, variante non-permission de l'échec bloquant
+    §4.2). La fabrique de poignée stubbée gagne les options `sizes`/
+    `readFailures` du lot 1 d'origine (identiques).
+  - **Deux branches du lot 3 verrouillées à la clôture** : la variante «
+    fichier illisible » de l'état bloquant du dialogue (`error_export_local_files_read`)
+    et l'avertissement de prévention au-delà du plafond
+    (`warning_export_local_files_size`) étaient livrés sans test nominatif — la
+    carte du lot 3 ni le plan §7 ne les exigeaient pas explicitement ; deux
+    tests de composant ajoutés au lot 8.
+  - **Renvois « lot N » dans le code** : seul le commentaire de
+    `MAX_LOCAL_FILES_SIZE` (« documentation de référence … aux lots 7–8 »)
+    restait prospectif (cf. écart du lot 7) — il pointe désormais les documents
+    finaux (`architecture.md` §7, D-016, `developpement.md`). Tous les autres
+    renvois « lot N » du code touché par les lots 0–7 sont conformes à la
+    numérotation finale (les lots 0–2 n'ont pas bougé, les réflexions post-
+    renumérotation ont été écrites dans la numérotation finale). Les
+    « Lot N » des tests de la campagne Q11 (`useCollectionIO.test.tsx`,
+    `useCollectionImporter.test.tsx` et apparentés) relèvent d'une numérotation
+    distincte (docs/roadmap.md) et ne concernent pas l'issue #4.
+  - **`grep TODO` sur les fichiers touchés par les lots 0–8** : les seuls
+    marqueurs trouvés sont préexistants à l'issue #4 — le commentaire
+    « TODO au source de `data/utils/export.ts » et la note « Id codé en dur »
+caractérisés par la campagne Q11 dans `useCollectionIO.test.tsx`, et la
+note `sources: []`de`useCollectionImporter.tsx`(commit`cb4338f7`) —
+    aucun nouveau marqueur non documenté.
+  - **Relecture croisée des critères de la fiche (section « Critères »)** —
+    chaque critère est verrouillé par des tests nominatifs :
+    1. _profil vierge, sans dossier d'origine ni réseau, images et vignettes
+       rouverts, octets comparés, références et annotations conservées_ :
+       `e2e/local-export-import.spec.ts` (test « profil vierge » : contexte
+       neuf, vignettes décodées, preuve pixel des deux canevas distincts,
+       annotation de contrôle revenue sur son canevas) et
+       `localSourcesRoundTrip.test.tsx` (test « round-trip v1 complet » :
+       octets comparés à l'origine, ids de canevas intacts, poignée réelle
+       restaurée) ;
+    2. _distant et legacy restent importables ; v0 sans octets ou ZIP incomplet
+       échoue ou avertit sans faux succès_ : garde-fous v0 intacts de
+       `useCollectionIO.test.tsx` et `useCollectionImporter.test.tsx`,
+       `localSourcesRoundTrip.test.tsx` (describes « archive v0 à source
+       locale », « collections mixtes », « `files[]` en défaut », « version
+       d'archive inconnue », « partiel déclaré ») ;
+    3. _permissions, annulations, collisions et échecs d'écriture documentés et
+       testés ; vérifications de `developpement.md` ; règle des dix exécutions_ :
+       versant export — tests rétablis ci-dessus plus
+       `ExportLocalFilesForm`/`ExportCollectionForm` (permission refusée,
+       repli, Échap) ; versant import — describes « collisions » et
+       « tout-ou-rien et échecs propres » (picker annulé, écriture refusée,
+       échec DB après disque) ; dix exécutions de l'aller-retour consignées au
+       lot 6 et re-vertes en confirmation simple au lot 8 (aucun code de
+       production modifié depuis, hormis des commentaires).
+  - **Vérifications de clôture** : `npx vitest run` vert (1 622 tests, 1 fichier
+    ignoré, 3 todo), `npx tsc -b` vert, ESLint et Prettier propres sur les
+    fichiers touchés, aller-retour E2E reconfirmé en un passage (2/2), liens
+    internes des documents validés. `docs/developpement.md` : l'entrée
+    « Pièges connus » n°10 porte le plafond et les limites connues ; le
+    périmètre E2E était à jour depuis le lot 6.

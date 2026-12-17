@@ -15,7 +15,10 @@
  * archive v0 à source locale (échec par source nommant le dossier), version
  * d'archive inconnue, collections mixtes (locale + distante + legacy). Le lot 4
  * ajoute la voie « sélection honorée » (§4.3) : le partiel déclaré provient alors
- * de l'export réel (`localFilesSelection`), plus d'une archive éditée.
+ * de l'export réel (`localFilesSelection`), plus d'une archive éditée. Rétablis
+ * au lot 8 : les trois réflexions d'export du lot 1 (repli `includeLocalFiles:
+ * false`, refus de permission bloquant, plafond de taille §4.4) que la réécriture
+ * du lot 2 n'avait pas reportées.
  *
  * Frontières (cf. docs/developpement.md §3) :
  * - `file-saver` mocké à la frontière navigateur ; le blob capturé est relu par
@@ -62,7 +65,7 @@ import JSZip from 'jszip';
 import { act, useCallback, useRef } from 'react';
 import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 import { useCollectionImporter } from '../useCollectionImporter';
-import { ExportCollectionOptions, useCollectionIO } from '../useCollectionIO';
+import { ExportCollectionOptions, MAX_LOCAL_FILES_SIZE, useCollectionIO } from '../useCollectionIO';
 
 // Le i18n de test rend la CLÉ NUE (frontière du stub `t`) : les messages sont
 // assertés par leur clé, l'interpolation vérifiée à part.
@@ -161,9 +164,17 @@ const zipLocalPath = (sourceId: string, name: string): string =>
  * cf. en-tête) : SEULES les méthodes consommées par `getFileFromHandle` côté
  * lecture — identique au lot 1. La poignée persistée en base est inertée
  * (fake-indexeddb ne clone pas les fonctions), la lecture effective passe par
- * le repli `useFSHandleStore`.
+ * le repli `useFSHandleStore`. `permission` simule le refus ; `sizes` surcharge
+ * la taille DÉCLARÉE (`File.size`) de certains fichiers (test du plafond §4.4 —
+ * les octets restent ceux de la fixture, le refus intervient avant écriture) ;
+ * `readFailures` fait échouer l'ouverture des fichiers nommés (variante
+ * « illisible » de l'échec bloquant §4.2).
  */
-function makeStubDirectoryHandle(options?: { permission?: 'granted' | 'denied' }) {
+function makeStubDirectoryHandle(options?: {
+  permission?: 'granted' | 'denied';
+  sizes?: Record<string, number>;
+  readFailures?: string[];
+}) {
   const permission = options?.permission ?? 'granted';
   return {
     kind: 'directory' as const,
@@ -173,10 +184,20 @@ function makeStubDirectoryHandle(options?: { permission?: 'granted' | 'denied' }
     getFileHandle: vi.fn(async (fileName: string) => {
       const content = FIXTURE_FILES.get(fileName);
       if (content === undefined) throw new Error(`stub : fichier inconnu ${fileName}`);
+      if (options?.readFailures?.includes(fileName) === true) {
+        throw Object.assign(new Error(`stub : fichier illisible ${fileName}`), {
+          name: 'NotReadableError',
+        });
+      }
       return {
         kind: 'file' as const,
         name: fileName,
-        getFile: async () => new File([content], fileName, { type: 'application/octet-stream' }),
+        getFile: async () => {
+          const file = new File([content], fileName, { type: 'application/octet-stream' });
+          const size = options?.sizes?.[fileName];
+          if (size !== undefined) Object.defineProperty(file, 'size', { value: size });
+          return file;
+        },
       };
     }),
   };
@@ -1305,6 +1326,140 @@ describe('issue #4, lot 4 — partiel déclaré produit par l’export réel (pl
         .concat(ZIP_JSON_NAME)
         .sort(),
     );
+    rendered.unmount();
+  });
+});
+
+/* ------------------------------------------------------------------ */
+/* Issue #4, lot 1 — réflexions du comportement d'export côté hook. Ces */
+/* trois garde-fous étaient dans la caractérisation inversée du lot 1 et*/
+/* n'ont pas été reportés lors de la réécriture en round-trip du lot 2 ;*/
+/* le lot 8 les rétablit (exigés par la matrice du plan §7 : repli,    */
+/* permission refusée, plafond de taille).                              */
+/* ------------------------------------------------------------------ */
+
+describe("issue #4, lot 1 — réflexions du comportement d'export côté hook (rétablis au lot 8)", () => {
+  /** Entrées NON-directory du ZIP (JSZip matérialise les dossiers intermédiaires). */
+  async function zipEntries(data: Blob | ArrayBuffer): Promise<string[]> {
+    const zip = await JSZip.loadAsync(data);
+    return Object.keys(zip.files)
+      .filter((name) => !zip.files[name].dir)
+      .sort();
+  }
+
+  it('repli includeLocalFiles: false : ZIP sur la forme historique (JSON seul, files[] vide), avertissement loggé', async () => {
+    const { collection } = await seedLocalRoundTrip();
+    const handle = installStubHandle(makeStubDirectoryHandle());
+    const rendered = renderIOWithImporter();
+
+    const zip = await exportZip(rendered, [collection.id], { includeLocalFiles: false });
+
+    // Forme historique du ZIP v0 : une seule entrée JSON, AUCUN octet local,
+    // et aucune lecture de fichier tentée.
+    expect(await zipEntries(zip)).toEqual([ZIP_JSON_NAME]);
+    expect(handle.getFileHandle).not.toHaveBeenCalled();
+
+    // `formatVersion` est CONSERVÉ ; la source locale voyage en forme
+    // transférée sans embarqué (`files: []`), jamais avec une poignée sérialisée.
+    const loaded = await JSZip.loadAsync(zip);
+    const body = JSON.parse(
+      await (loaded.file(ZIP_JSON_NAME) as JSZip.JSZipObject).async('string'),
+    ) as Record<string, unknown>;
+    expect(body.formatVersion).toBe(1);
+    const localFile = transferredLocalFile(body);
+    expect(localFile.files).toEqual([]);
+    expect('outputDirectoryHandle' in localFile).toBe(false);
+
+    // Repli déclaré (§4.2) : avertissement par collection, aucune erreur.
+    const warnings = rendered.result.current.logger.logs
+      .filter((log) => log.type === 'warning')
+      .map((log) => log.message);
+    expect(warnings).toEqual(['log_local_files_excluded']);
+    expect(lastTOptions('log_local_files_excluded')).toEqual({ name: collection.name });
+    expect(errorLogs(rendered)).toEqual([]);
+    expect(rendered.result.current.logger.status).toBe('done');
+
+    rendered.unmount();
+  });
+
+  it("refus de permission à l'export : échec bloquant de la collection, log d'erreur nommant le dossier", async () => {
+    const { collection } = await seedLocalRoundTrip();
+    const handle = installStubHandle(makeStubDirectoryHandle({ permission: 'denied' }));
+    const rendered = renderIOWithImporter();
+
+    await act(async () => {
+      await rendered.result.current.io.exportCollections([collection.id], {});
+    });
+
+    // Rien n'est ajouté au ZIP pour la collection en échec — pas même le JSON.
+    expect(saveAsMock).toHaveBeenCalledTimes(1);
+    expect(await zipEntries(saveAsMock.mock.calls[0][0])).toEqual([]);
+
+    // La permission a bien été DEMANDÉE puis refusée (requiert → bloque), dès
+    // le premier fichier : l'échec est bloquant pour toute la collection (§4.2).
+    expect(handle.queryPermission).toHaveBeenCalledTimes(1);
+    expect(handle.requestPermission).toHaveBeenCalledTimes(1);
+    expect(handle.getFileHandle).not.toHaveBeenCalled();
+
+    expect(errorLogs(rendered)).toEqual(['error_export_local_permission']);
+    expect(lastTOptions('error_export_local_permission')).toEqual({
+      name: collection.name,
+      folder: FOLDER_NAME,
+    });
+    // L'export du reste continue : le pipeline se termine (le ZIP peut être vide).
+    expect(rendered.result.current.logger.status).toBe('done');
+
+    rendered.unmount();
+  });
+
+  it("fichier illisible à l'export : échec bloquant variante « illisible », log nommant le dossier", async () => {
+    const { collection } = await seedLocalRoundTrip();
+    installStubHandle(makeStubDirectoryHandle({ readFailures: ['doc_page_001.png'] }));
+    const rendered = renderIOWithImporter();
+
+    await act(async () => {
+      await rendered.result.current.io.exportCollections([collection.id], {});
+    });
+
+    // Même blocage que le refus de permission (§4.2) : la collection sort du ZIP,
+    // avec un message d'erreur sans permission.
+    expect(saveAsMock).toHaveBeenCalledTimes(1);
+    expect(await zipEntries(saveAsMock.mock.calls[0][0])).toEqual([]);
+
+    expect(errorLogs(rendered)).toEqual(['error_export_local_read']);
+    expect(lastTOptions('error_export_local_read')).toEqual({
+      name: collection.name,
+      folder: FOLDER_NAME,
+      error: 'stub : fichier illisible doc_page_001.png',
+    });
+    expect(rendered.result.current.logger.status).toBe('done');
+
+    rendered.unmount();
+  });
+
+  it('dépassement du plafond de taille (§4.4) : export entier refusé, aucun ZIP, statut error', async () => {
+    const { collection } = await seedLocalRoundTrip();
+    const handle = installStubHandle(
+      makeStubDirectoryHandle({ sizes: { 'doc_page_000.png': MAX_LOCAL_FILES_SIZE + 1 } }),
+    );
+    const rendered = renderIOWithImporter();
+
+    await act(async () => {
+      await rendered.result.current.io.exportCollections([collection.id], {});
+    });
+
+    // Refus de l'export ENTIER (plafond porté par l'export — écart du lot 1) :
+    // pas de téléchargement, statut d'erreur.
+    expect(saveAsMock).not.toHaveBeenCalled();
+    expect(errorLogs(rendered)).toEqual(['error_export_size_limit']);
+    expect(lastTOptions('error_export_size_limit')).toEqual({
+      limit: MAX_LOCAL_FILES_SIZE / 1_000_000,
+    });
+    expect(rendered.result.current.logger.status).toBe('error');
+    // Le fichier incriminé a été lu (la taille se découvre à la lecture), le
+    // suivant ne l'est pas : l'abandon est immédiat.
+    expect(handle.getFileHandle.mock.calls.map(([name]) => name)).toEqual(['doc_page_000.png']);
+
     rendered.unmount();
   });
 });

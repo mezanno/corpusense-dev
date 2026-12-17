@@ -63,7 +63,9 @@ const EXPORT_FORMAT_VERSION = 1;
  * Plafond dur du volume cumulé des fichiers locaux embarqués dans un export
  * (plan §4.4) : la construction du ZIP reste tout-en-mémoire, ce plafond protège
  * l'onglet d'un embarquement démesuré. Valeur : 1,5 Go (ordre de grandeur
- * « 1–2 Go » du plan) ; sa documentation de référence est aux lots 7–8.
+ * « 1–2 Go » du plan) ; documentation de référence : `docs/architecture.md` §7
+ * (« Format d'archive des collections (v1) »), `docs/DECISIONS.md` (D-016) et
+ * les limites dans `docs/developpement.md`.
  */
 export const MAX_LOCAL_FILES_SIZE = 1_500_000_000;
 
