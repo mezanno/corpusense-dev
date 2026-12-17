@@ -58,6 +58,12 @@ export const INCLUDE_ANNOTATIONS = 'Inclure les annotations'; // → form_label_
 export const INCLUDE_MANIFEST = 'Inclure un manifest IIIF (canvas + annotations)'; // → form_label_include_manifest (case à cocher, défaut décoché)
 export const LOG_EXPORT_COMPLETED = 'Export completed successfully.'; // ⚠️ constante de code (useCollectionIO.tsx), non traduite : message de fin d'export affiché dans le LoggerPanel du dialogue
 
+// --- Ajouts lot 5 issue #4 (socle E2E fichiers locaux : conversion PDF) ---
+export const PAGE_TITLE_LOCAL_STORAGE = 'Mes documents locaux'; // → page_title_local_storage (titre de /localSources)
+export const BTN_SELECT_PDF = 'Choisir un fichier pdf'; // → btn_select_pdf (bouton d'ouverture du dialogue de conversion)
+export const BTN_EXTRACT_AND_GENERATE = 'Extraire les pages et générer le manifest'; // → btn_extract_and_generate
+export const INFO_DONE = 'Terminé !'; // → info_done (état du dialogue après conversion réussie)
+
 // --- Contrat DOM de la bibliothèque @annotorious (pas l'implémentation de l'app) ---
 // D-010 réserve `data-testid` en dernier recours documenté : ici, aucune cible
 // accessible n'expose les formes dessinées elles-mêmes. Le conteneur de l'API

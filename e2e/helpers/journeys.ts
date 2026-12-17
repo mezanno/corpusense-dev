@@ -1,5 +1,6 @@
 import { Page, expect } from '@playwright/test';
 import { E2E_IMAGE_SERVICE_URL, E2E_MANIFEST_URL } from './fixtures';
+import { E2E_PDF_NAME } from './local-files';
 import {
   ADD_NEW_DOCUMENT,
   ADD_TO_LIBRARY,
@@ -11,19 +12,23 @@ import {
   BTN_CLOSE,
   BTN_CREATE,
   BTN_EXPORT_COLLECTION,
+  BTN_EXTRACT_AND_GENERATE,
   BTN_OPEN,
   BTN_SAVE,
+  BTN_SELECT_PDF,
   CANVAS_GALLERY,
   COLLECTION_NAME_LABEL,
   CREATE_COLLECTION,
   CREATE_FROM_SELECTION,
   DEFINE_SELECTION_START,
+  INFO_DONE,
   LOAD_MANIFEST_STEP_1,
   LOAD_MANIFEST_STEP_2,
   MANIFEST_INPUT_PLACEHOLDER,
   MANIFEST_NAME_LABEL,
   OPEN_MANIFEST,
   PAGE_TITLE_IIIF_STORAGE,
+  PAGE_TITLE_LOCAL_STORAGE,
   TITLE_METADATA_COLLECTION,
   TOAST_ANNOTATION_SAVED,
 } from './selectors';
@@ -243,4 +248,35 @@ export async function openExportDialog(page: Page): Promise<void> {
   await page.getByRole('button', { name: BTN_EXPORT_COLLECTION }).click();
   const dialog = page.getByRole('alertdialog');
   await expect(dialog.getByRole('heading', { name: BTN_EXPORT_COLLECTION })).toBeVisible();
+}
+
+/**
+ * Socle issue #4 (lot 5) — conversion du PDF de fixture depuis « Mes documents
+ * locaux » : dialogue « Import de documents », sélection du fichier (picker
+ * substitué par `installLocalFilePickers`, l'app croit choisir), extraction des
+ * pages (second picker, dossier de sortie) puis ajout à la bibliothèque. Ne
+ * fonctionne QUE si la substitution OPFS est transparente pour l'app : c'est
+ * l'épreuve du socle.
+ * Post-condition : dialogue fermé, carte de la source locale `e2e-sample.pdf`
+ * visible sur le tableau de bord.
+ */
+export async function convertFixturePdf(page: Page): Promise<void> {
+  await page.goto('/localSources');
+  await expect(
+    page.getByRole('heading', { level: 1, name: PAGE_TITLE_LOCAL_STORAGE }),
+  ).toBeVisible();
+
+  await page.getByText(ADD_NEW_DOCUMENT).click();
+  const dialog = page.getByRole('alertdialog');
+  await dialog.getByRole('button', { name: BTN_SELECT_PDF }).click();
+  // Le nom affiché EST celui du File rendu par le handle OPFS substitué
+  // (`exact` : la ligne de log « Fichier sélectionné : … » porte le même nom).
+  await expect(dialog.getByText(E2E_PDF_NAME, { exact: true })).toBeVisible();
+
+  await dialog.getByRole('button', { name: BTN_EXTRACT_AND_GENERATE }).click();
+  await expect(dialog.getByText(INFO_DONE)).toBeVisible();
+
+  await dialog.getByRole('button', { name: ADD_TO_LIBRARY }).click();
+  await expect(dialog).toBeHidden();
+  await expect(page.getByRole('link', { name: E2E_PDF_NAME })).toBeVisible();
 }

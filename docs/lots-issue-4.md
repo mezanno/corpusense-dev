@@ -309,17 +309,17 @@ marqueur non documenté.
 
 ## Avancement
 
-| Lot | Statut  | Session de réalisation                                                                 |
-| --- | ------- | -------------------------------------------------------------------------------------- |
-| 0   | fait    | 2026-12-15 (cette session — schémas v1, aucun changement de comportement)              |
-| 1   | fait    | 2026-12-16 (cette session — octets référencés dans le ZIP)                             |
-| 2   | fait    | 2026-12-16 (cette session — import v1, restauration sur disque, round-trip verrouillé) |
-| 3   | fait    | 2026-12-16 (cette session — `ExportLocalFilesForm` autonome + registre)                |
-| 4   | fait    | 2026-12-16 (cette session — chaînage du dialogue et sélection honorée)                 |
-| 5   | à faire | —                                                                                      |
-| 6   | à faire | —                                                                                      |
-| 7   | à faire | —                                                                                      |
-| 8   | à faire | —                                                                                      |
+| Lot | Statut  | Session de réalisation                                                                           |
+| --- | ------- | ------------------------------------------------------------------------------------------------ |
+| 0   | fait    | 2026-12-15 (cette session — schémas v1, aucun changement de comportement)                        |
+| 1   | fait    | 2026-12-16 (cette session — octets référencés dans le ZIP)                                       |
+| 2   | fait    | 2026-12-16 (cette session — import v1, restauration sur disque, round-trip verrouillé)           |
+| 3   | fait    | 2026-12-16 (cette session — `ExportLocalFilesForm` autonome + registre)                          |
+| 4   | fait    | 2026-12-16 (cette session — chaînage du dialogue et sélection honorée)                           |
+| 5   | fait    | 2026-12-17 (cette session — socle OPFS : pickers substitués, fixture PDF, épreuve de conversion) |
+| 6   | à faire | —                                                                                                |
+| 7   | à faire | —                                                                                                |
+| 8   | à faire | —                                                                                                |
 
 ## Écarts
 
@@ -486,3 +486,48 @@ collectionIds, deferredOptions })` : l'instance différée ne rend que les
     chargement des contents (`setCanSubmit(!isLoading)`) : soumettre avant la
     fin de la lecture de la base ferait sauter l'étape de sélection sur une
     collection locale.
+- **Lot 5 — précisions d'implémentation (aucun blocage)** :
+  - **Amorçage retenu : la conversion PDF par l'UI** (première option de la
+    carte), pas l'injection directe via repositories. La conversion est
+    déterministe en headless Chromium : `e2e/local-files-socle.spec.ts` verte
+    sur **10 exécutions consécutives** (`--repeat-each=10`, 20/20, 8 s — même
+    discipline que le lot 6) plus les runs de clôture ; le parcours réel exerce
+    de surcroît la substitution des pickers, ce que l'injection n'aurait pas
+    prouvée.
+  - Faits vérifiés au spike (script Playwright dédié, consignés dans
+    `e2e/helpers/local-files.ts`) : les handles OPFS sont de vrais
+    `FileSystem*Handle` ; `queryPermission`/`requestPermission` y retournent
+    toujours `granted` (ni prompt ni geste utilisateur) ; ils se clonent dans
+    IndexedDB et restent utilisables après rechargement de page ; un contexte
+    neuf a un OPFS vide (isolation de profil dont dépendra le lot 6). Le handle
+    de racine a un `name` vide : le stub retourne donc des **sous-dossiers
+    nommés** — `folderName` (=`dirHandle.name`) entre dans les ids de canevas
+    (§3) et dans le découpage de `canvas.getFile` ; un nom vide casserait la
+    chaîne.
+  - Aiguillage du `showDirectoryPicker` substitué sur l'option `mode` :
+    `readwrite` (picker de destination de l'import) → `e2e-dest/` ; absent
+    (sortie de conversion, `{ startIn }`) ou `read` (reprise de permission de
+    `useConvertedFileIO`) → `e2e-out/`. Sans que les specs aient à piloter le
+    stub, la conversion écrit ailleurs que l'import ne restaure, et toute
+    reprise de permission retombe sur le dossier source. `showOpenFilePicker`
+    retourne le PDF de fixture écrit à la racine de l'OPFS.
+  - Fixture PDF : `e2e/fixtures/sample.pdf`, 2 pages 200×140 pt, géométrie pure
+    sans texte (aucune police : le rendu des polices varie selon les
+    plateformes), produit par `scripts/generate-e2e-pdf.mjs` (déterminisme
+    vérifié sha256 ; parsability vérifiée avec `pdfjs-dist/legacy`). Il est
+    injecté **en base64 dans l'`addInitScript`** (≈ 1 Ko) — `page.route`
+    n'atteint pas le contexte d'un init script, c'est la seule voie pour que
+    l'octet du fichier soit disponible avant le premier picker.
+  - Choix de squelette : la spec d'épreuve est un fichier propre,
+    `e2e/local-files-socle.spec.ts`, qui reste comme garantie permanente du
+    socle ; le lot 6 aura sa spec dédiée `e2e/local-export-import.spec.ts`
+    (option « spec appelée à devenir celle du lot 6 » écartée pour ne pas
+    démarrer la règle des dix exécutions sur un fichier voué à être réécrit).
+  - `e2e/globals.d.ts` : portées minimales de la File System Access API pour le
+    projet e2e (`global.d.ts` de l'app n'est pas dans `tsconfig.e2e.json`) ;
+    c'est un fichier de types, pas une frontière de stub.
+  - Lecture IDB de bas niveau ajoutée (`readStoredLocalSources`,
+    `e2e/helpers/indexeddb.ts`) : la ligne `sourceContents` **est** le content
+    (discriminant `type` au sommet, pas d'emballage `.content`) — découvert au
+    premier run, consigné ici car la relecture du lot 6 s'appuiera sur le même
+    format.
