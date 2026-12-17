@@ -318,7 +318,7 @@ marqueur non documenté.
 | 4   | fait    | 2026-12-16 (cette session — chaînage du dialogue et sélection honorée)                           |
 | 5   | fait    | 2026-12-17 (cette session — socle OPFS : pickers substitués, fixture PDF, épreuve de conversion) |
 | 6   | fait    | 2026-12-17 (cette session — scénario E2E aller-retour complet, dix exécutions vertes)            |
-| 7   | à faire | —                                                                                                |
+| 7   | fait    | 2026-12-17 (cette session — docs de référence du format v1 : architecture §7 + D-016)            |
 | 8   | à faire | —                                                                                                |
 
 ## Écarts
@@ -577,3 +577,24 @@ collectionIds, deferredOptions })` : l'instance différée ne rend que les
     ancré — le LoggerPanel préfixe chaque ligne de son horodatage — et le
     « fichier » nommé dans le log est l'**entrée JSON de l'archive**, pas
     `exported_collections.zip` (contrat des lots 1–2 tel quel, non corrigé).
+- **Lot 7 — précisions rédactionnelles (aucun blocage)** :
+  - `docs/architecture.md` : la phrase « Les sources locales sérialisées en
+    JSON restent soumises à la validation existante de leur handle de
+    répertoire » est **remplacée** — elle n'était plus vraie que pour la voie
+    v0 : depuis un JSON isolé, une source locale est rejetée au schéma
+    (poignée sérialisée `{}` ou `files[]` sans archive, écart du lot 2), ce que
+    la nouvelle phrase énonce avec le garde-fou §5.2 ; le paragraphe export
+    renvoie désormais à la sous-section « Format d'archive des collections
+    (v1) » et la date de dernière vérification du document est reprise
+    (2026-12-17).
+  - Le renvoi du commentaire `MAX_LOCAL_FILES_SIZE` (« documentation de
+    référence … aux lots 7–8 ») est laissé en l'état dans le code : la revue
+    des renvois « lot N » dans les commentaires est dévolue au lot 8 par sa
+    carte ; la part documentation de référence est livrée ici
+    (`architecture.md` §7 et D-016), la part limites de `developpement.md`
+    reste au lot 8.
+  - La valeur du plafond est écrite dans les deux documents sous ses deux
+    formes indissociables — `MAX_LOCAL_FILES_SIZE` = 1,5 Go
+    (`1_500_000_000` octets, la constante elle-même) — pour que le document de
+    référence ne puisse pas diverger de la constante par un arrondi de lecture
+    (l'UI, elle, l'affiche en Mo via les clés i18n, cf. écart du lot 3).
