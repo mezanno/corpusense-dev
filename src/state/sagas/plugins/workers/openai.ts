@@ -163,7 +163,6 @@ export default async function run(task: Task, worker: Worker): Promise<WorkerRes
           content: text,
         },
       ],
-      responseFormat: { type: 'json_object' },
       reasoningEffort: profile.reasoningEffort,
       extraBody: profile.extraBody,
     });

@@ -166,7 +166,6 @@ export default async function run(task: Task, _params: PluginParams): Promise<Wo
       ],
       temperature: 0,
       maxTokens: text.length * 2,
-      responseFormat: { type: 'json_object' },
     });
 
     console.log('Response from Mistral:', response);
