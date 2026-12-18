@@ -1,5 +1,5 @@
 /**
- * Issue #4 (docs/issues/4.md, plan §5, docs/lots-issue-4.md lot 2) — round-trip
+ * Issue #4 (docs/issues/4.md, plan §5, plan d'exécution lot 2) — round-trip
  * réel export v1 → import avec restauration sur disque.
  *
  * Ce fichier REMPLACE la caractérisation `localSourcesExportImport.test.tsx` :

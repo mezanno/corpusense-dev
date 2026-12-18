@@ -65,7 +65,7 @@ export const SourceWithContentAndThumbnailSchema = SourceWithContentSchema.exten
 export type SourceWithContentAndThumbnail = z.infer<typeof SourceWithContentAndThumbnailSchema>;
 
 /*
-  Schémas de TRANSFERT (issue #4, docs/plan-issue-4.md §3) : forme du JSON de
+  Schémas de TRANSFERT (issue #4, plan §3) : forme du JSON de
   source locale dans une archive d'export. La poignée ne se sérialise pas, donc
   elle est absente du JSON transféré et remplacée par l'inventaire `files[]`
   des fichiers embarqués (présence validée par taille ; pas de checksum en v1).

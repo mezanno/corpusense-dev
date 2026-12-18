@@ -1,5 +1,5 @@
 /**
- * Issue #4 (docs/lots-issue-4.md lot 3) — `useCollectionLocalSources` : union
+ * Issue #4 (plan d'exécution lot 3) — `useCollectionLocalSources` : union
  * dédupliquée des sources LOCALES des collections données, content persisté en
  * plus, sur le vrai stack (harnais hooks, `fake-indexeddb`, écritures par les
  * repositories). Aucune lecture disque : la poignée n'est jamais touchée ici.

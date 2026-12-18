@@ -10,7 +10,7 @@ export const QUERY_KEY_COLLECTION_LOCAL_SOURCES = 'collectionLocalSources';
 const EMPTY_SOURCES: SourceWithContent[] = [];
 
 /**
- * Issue #4 (docs/plan-issue-4.md §4.1, docs/lots-issue-4.md lot 3) — les sources
+ * Issue #4 (plan §4.1, plan d'exécution lot 3) — les sources
  * LOCALES référencées par un ensemble de collections (union dédupliquée de
  * leurs contenus), avec leur content persisté (manifeste + poignée
  * `localFile`). Simple lecture de la base (collisions d'ids entre collections

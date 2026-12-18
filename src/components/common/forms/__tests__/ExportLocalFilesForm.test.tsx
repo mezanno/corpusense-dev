@@ -1,5 +1,5 @@
 /**
- * Issue #4 (docs/lots-issue-4.md lot 3) — tests de composant d'`ExportLocalFilesForm`.
+ * Issue #4 (plan d'exécution lot 3) — tests de composant d'`ExportLocalFilesForm`.
  *
  * Frontières (cf. docs/developpement.md) :
  * - le hook de données `useCollectionLocalSources` est mocké à sa frontière

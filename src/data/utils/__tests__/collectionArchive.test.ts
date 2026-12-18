@@ -1,6 +1,6 @@
 /**
  * Issue #4, lot 2 — utilitaires du format d'archive v1, testés seuls
- * (`docs/lots-issue-4.md` : « Assainissement : fonction dédiée testée seule »).
+ * (plan d'exécution, lot 2 : « Assainissement : fonction dédiée testée seule »).
  *
  * - `sanitizeArchiveSegment` (plan §5.5, anti zip-slip) : le chemin écrit est
  *   reconstruit depuis des segments validés ; sont rejetés séparateurs,

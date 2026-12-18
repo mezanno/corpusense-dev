@@ -1,5 +1,5 @@
 /**
- * Issue #4 (docs/plan-issue-4.md §5) — import des archives de collections.
+ * Issue #4 (plan §5) — import des archives de collections.
  *
  * - v0 (`formatVersion` absent) : chemin historique strict — validation courant
  *   puis legacy, écritures entité par entité telles que caractérisées par les

@@ -1,5 +1,5 @@
 /**
- * Issue #4 (docs/lots-issue-4.md lot 4) — chaînage du dialogue « Quels fichiers
+ * Issue #4 (plan d'exécution lot 4) — chaînage du dialogue « Quels fichiers
  * locaux embarquer ? » depuis le formulaire d'export.
  *
  * Le slot unique de l'`AlertDialogContext` démonte ce formulaire quand le

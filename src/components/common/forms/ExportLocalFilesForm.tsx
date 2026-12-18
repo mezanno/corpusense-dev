@@ -1,5 +1,5 @@
 /**
- * Issue #4 (docs/plan-issue-4.md §4.1–4.3, docs/lots-issue-4.md lots 3–4) —
+ * Issue #4 (plan §4.1–4.3, plan d'exécution lots 3–4) —
  * dialogue « Quels fichiers locaux embarquer ? », monté via le registre de
  * `useDialog` et chaîné depuis `ExportCollectionForm` depuis le lot 4 (les
  * exports purement distants ne le voient jamais).

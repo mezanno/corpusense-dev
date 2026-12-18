@@ -1,7 +1,7 @@
 /**
- * Issue #4 (docs/lots-issue-4.md, lot 0) — `ExportedCollectionSchema` accepté
+ * Issue #4 (plan d'exécution, lot 0) — `ExportedCollectionSchema` accepté
  * par les deux branches du schéma transféré et champ `formatVersion` optionnel
- * (docs/plan-issue-4.md §3). Aucun comportement d'export/import n'est encore
+ * (plan §3). Aucun comportement d'export/import n'est encore
  * concerné : ces unités verrouillent la validation du seul JSON.
  *
  * Garde-fous nommés par la carte : les v0 distants existants valident tels

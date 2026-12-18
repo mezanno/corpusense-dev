@@ -1,6 +1,6 @@
 /**
- * Issue #4 (docs/lots-issue-4.md, lot 0) — schémas persisté et transféré de la
- * source locale (docs/plan-issue-4.md §3).
+ * Issue #4 (plan d'exécution, lot 0) — schémas persisté et transféré de la
+ * source locale (plan §3).
  *
  * Le format v1 n'est encore utilisé ni par l'export ni par l'import : ces
  * unités verrouillent la séparation des deux schémas. La seconde assertion du

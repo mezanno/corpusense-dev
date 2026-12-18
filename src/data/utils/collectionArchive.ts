@@ -3,7 +3,7 @@ import { UnsafeArchivePathError } from './errors';
 
 /*
   Utilitaires du format d'archive de collections v1 (issue #4,
-  docs/plan-issue-4.md §3 et §5) : partagés entre l'export
+  plan §3 et §5) : partagés entre l'export
   (`useCollectionIO.exportCollections`) et l'import (`useCollectionImporter`).
   La disposition contractuelle des octets embarqués est
   `sources/<idSource>/<folderName>/<fichier>` ; l'inventaire de chaque source
