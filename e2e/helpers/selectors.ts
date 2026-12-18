@@ -58,6 +58,29 @@ export const INCLUDE_ANNOTATIONS = 'Inclure les annotations'; // → form_label_
 export const INCLUDE_MANIFEST = 'Inclure un manifest IIIF (canvas + annotations)'; // → form_label_include_manifest (case à cocher, défaut décoché)
 export const LOG_EXPORT_COMPLETED = 'Export completed successfully.'; // ⚠️ constante de code (useCollectionIO.tsx), non traduite : message de fin d'export affiché dans le LoggerPanel du dialogue
 
+// --- Ajouts lot 5 issue #4 (socle E2E fichiers locaux : conversion PDF) ---
+export const PAGE_TITLE_LOCAL_STORAGE = 'Mes documents locaux'; // → page_title_local_storage (titre de /localSources)
+export const BTN_SELECT_PDF = 'Choisir un fichier pdf'; // → btn_select_pdf (bouton d'ouverture du dialogue de conversion)
+export const BTN_EXTRACT_AND_GENERATE = 'Extraire les pages et générer le manifest'; // → btn_extract_and_generate
+export const INFO_DONE = 'Terminé !'; // → info_done (état du dialogue après conversion réussie)
+
+// --- Ajouts lot 6 issue #4 (scénario E2E aller-retour export → import) ---
+export const BTN_IMPORT_COLLECTION = 'Importer une/des collection(s)'; // → btn_import_collection (bouton de /collections ET confirmation du dialogue d'import)
+export const TITLE_EXPORT_LOCAL_FILES = 'Quels fichiers locaux embarquer ?'; // → title_export_local_files (dialogue chaîné de sélection des fichiers locaux)
+export const BTN_EXPORT_WITHOUT_LOCAL_FILES = 'Exporter sans les fichiers locaux'; // → btn_export_without_local_files (repli §4.2)
+export const DEFINE_SELECTION_END = 'Définir la fin de sélection ici'; // → menu_define_end
+export const CANVAS_VIEWER = 'visualiseur de canvas'; // → aria_label_canvas_viewer — ⚠️ vérifié au spike lot 6 : l'`aria-label` passé à `OpenSeadragonViewer` (@annotorious) n'est PAS rendu dans le DOM ; la cible d'écran est `OSD_CONTAINER`.
+export const OSD_CONTAINER = 'div.openseadragon-container'; // classe publique posée par OpenSeadragon sur son conteneur (contrat de DOM de la librairie, comme `a9s-*`)
+export const ERROR_LOADING_CANVAS = 'Erreur lors du chargement du canvas'; // → error_loading_canvas (préfixe interpolé ; vérifié par absence de texte)
+
+/** → log_local_files_restored : bilan de restauration des octets (« e2e-dest » au lot 6). */
+export const logLocalFilesRestored = (count: number, folder: string): string =>
+  `${count} fichier(s) local(aux) restauré(s) dans « ${folder} ».`;
+
+/** → log_collection_imported_success — le « fichier » nommé est l'ENTRÉE JSON de la collection dans l'archive, pas le ZIP. Non ancré : le LoggerPanel préfixe chaque ligne de son horodatage. */
+export const LOG_COLLECTION_IMPORTED =
+  /Collection [0-9a-f-]+ importée avec succès depuis le fichier : .+\.json/;
+
 // --- Contrat DOM de la bibliothèque @annotorious (pas l'implémentation de l'app) ---
 // D-010 réserve `data-testid` en dernier recours documenté : ici, aucune cible
 // accessible n'expose les formes dessinées elles-mêmes. Le conteneur de l'API

@@ -2,6 +2,7 @@ import { IndexedDBAnnotationRepository } from './annotations';
 import { IndexedDBAnnotationTempRepository } from './annotationsTemp';
 import { IndexedDBCollectionRepository } from './collections';
 import { IndexedDBDatabaseRepository } from './database';
+import { db } from './db';
 import { IndexedDBFSHandleRepository } from './fsHandle';
 import { IndexedDBAnnotationLiveRepository } from './liveQuery/annotations.live';
 import { IndexedDBAnnotationTempLiveRepository } from './liveQuery/annotationsTemp.live';
@@ -21,7 +22,26 @@ import { IndexedDBProjectRepository } from './projects';
 import { IndexedDBResultRepository } from './results';
 import { IndexedDBSourceRepository } from './sources';
 import { IndexedDBTagRepository } from './tags';
+import { markMigration } from './timestamps';
 import { IndexedDBWorkerRepository } from './workers';
+
+/**
+ * Issue #4 (plan §5.5) — tout-ou-rien par collection à l'import : exécute la
+ * phase d'écriture en base d'UNE collection dans une transaction unique (marquée
+ * migration, donc dates importées préservées). Tout rejet du scope annule chaque
+ * ligne posée par cette collection ; les écritures disque ne sont pas concernées
+ * (elles restent en place, cf. rapport d'échec du hook importateur).
+ *
+ * Les méthodes des repositories s'exécutant dans le scope participent à cette
+ * transaction (jointure Dexie : `db.transaction` imbriqué sur un sous-ensemble
+ * des tables du parent).
+ */
+export async function inImportTransaction<T>(scope: () => Promise<T>): Promise<T> {
+  return await db.transaction('rw', db.tables, async (tx) => {
+    markMigration(tx);
+    return await scope();
+  });
+}
 
 export function getAnnotationRepository() {
   return new IndexedDBAnnotationRepository();

@@ -4,6 +4,9 @@ import DuplicateCollectionForm from '@/components/common/forms/DuplicateCollecti
 import DuplicateLayoutForm from '@/components/common/forms/DuplicateLayoutForm';
 import ExportCollectionForm from '@/components/common/forms/ExportCollectionForm';
 import ExportFormatSelectionForm from '@/components/common/forms/ExportFormatSelectionForm';
+import ExportLocalFilesForm, {
+  ExportLocalFilesDialogResult,
+} from '@/components/common/forms/ExportLocalFilesForm';
 import ImportCollectionForm from '@/components/common/forms/ImportCollectionForm';
 import ImportModelForm from '@/components/common/forms/ImportModelForm';
 import LLMProfileForm, { LLMProfileFormValues } from '@/components/common/forms/LLMProfileForm';
@@ -36,6 +39,7 @@ import { CanvasScope, Scope } from '@/data/models/scope/scope';
 import { Source, SourceWithContent } from '@/data/models/source/source';
 import { Worker } from '@/data/models/worker/worker';
 import { ModifierChainData } from '@/data/utils/modifierChain';
+import { ExportCollectionOptions } from '@/hooks/data/collections/useCollectionIO';
 import { workerPlugins } from '@/state/sagas/plugins/registry';
 import { createRef, ReactNode, RefObject } from 'react';
 import { useTranslation } from 'react-i18next';
@@ -61,7 +65,13 @@ type DialogFormProps = {
   createModel: Record<string, never>;
   removeAnnotations: { scope: Scope };
   duplicateLayout: { scope: CanvasScope };
-  exportCollection: { collectionIds: string[] };
+  exportCollection: { collectionIds: string[]; deferredOptions?: ExportCollectionOptions };
+  // Issue #4 lots 3–4 : dialogue « Quels fichiers locaux embarquer ? », chaîné
+  // depuis `exportCollection` depuis le lot 4 (collections contenant des sources
+  // locales uniquement). Fermeture par Échap/Annuler : le `openForm` résout en
+  // `undefined`, que le chaînage interprète comme le repli « sans fichiers
+  // locaux » (plan §6).
+  exportLocalFiles: { collectionIds: string[] };
   saveModifierChain: {
     modifiers: AnyModifier[];
     modifiersValues: Record<string, unknown>;
@@ -91,6 +101,7 @@ type DialogFormResult = {
   removeAnnotations: void;
   duplicateLayout: void;
   exportCollection: void;
+  exportLocalFiles: ExportLocalFilesDialogResult;
   saveModifierChain: void;
   loadModifierChain: ModifierChainData;
   startWorker: void;
@@ -258,11 +269,27 @@ const useDialog = () => {
       confirmLabel: t('btn_export'),
       closeOnAction: false,
       expectsResult: false,
-      render: ({ collectionIds }, formRef) => (
+      render: ({ collectionIds, deferredOptions }, formRef) => (
         <ExportCollectionForm
           formRef={formRef}
           collectionIds={collectionIds}
+          deferredOptions={deferredOptions}
           setCanSubmit={setCanSubmit}
+        />
+      ),
+    },
+    exportLocalFiles: {
+      title: () => t('title_export_local_files'),
+      confirmLabel: t('btn_export'),
+      expectsResult: true,
+      render: ({ collectionIds }, formRef, onResult) => (
+        <ExportLocalFilesForm
+          formRef={formRef}
+          setCanSubmit={setCanSubmit}
+          closeDialog={closeDialog}
+          collectionIds={collectionIds}
+          onConfirm={(selection) => onResult({ includeLocalFiles: true, selection })}
+          onFallback={() => onResult({ includeLocalFiles: false })}
         />
       ),
     },

@@ -64,3 +64,106 @@ export async function readStoredAnnotations(page: Page): Promise<StoredAnnotatio
     return annotations;
   });
 }
+
+/** Vue d'une source locale persistée, côté base : métadonnées + poignée du content. */
+export interface StoredLocalSourceRow {
+  id: string;
+  name: string;
+  pageCount: number;
+  folderName: string;
+  manifestName: string;
+  /** `true` si `content.localFile.outputDirectoryHandle` est un vrai `FileSystemDirectoryHandle`. */
+  hasRealHandle: boolean;
+  handleName?: string;
+  /** `queryPermission({ mode: 'read' })` rendu par la poignée persistée. */
+  permission?: string;
+  /** Fichiers lisibles sous la poignée persistée : nom → taille (octets). */
+  handleFiles?: Record<string, number>;
+}
+
+/**
+ * Relit depuis la page (`mezanno/sources` + `mezanno/sourceContents`, API native
+ * `indexedDB`, D-004) chaque source locale persistée, et SONDE sa poignée :
+ * instance réelle, nom, permission de lecture et fichiers accessibles. C'est la
+ * preuve sobre que l'application persiste et relit de vrais handles — avec la
+ * substitution OPFS du socle (issue #4, lot 5), la poignée est un handle OPFS
+ * cloné par IndexedDB et toujours utilisable après rechargement.
+ */
+export async function readStoredLocalSources(page: Page): Promise<StoredLocalSourceRow[]> {
+  return page.evaluate(async () => {
+    const database = await new Promise<IDBDatabase | undefined>((resolve, reject) => {
+      const openRequest = indexedDB.open('mezanno');
+      openRequest.onsuccess = () => resolve(openRequest.result);
+      openRequest.onerror = () =>
+        reject(new Error(`Ouverture de « mezanno » impossible : ${String(openRequest.error)}`));
+    });
+    if (
+      database === undefined ||
+      !database.objectStoreNames.contains('sources') ||
+      !database.objectStoreNames.contains('sourceContents')
+    ) {
+      database?.close();
+      return [];
+    }
+    const getAllFrom = <T>(store: string): Promise<T[]> =>
+      new Promise((resolve, reject) => {
+        const transaction = database.transaction(store, 'readonly');
+        const getAll = transaction.objectStore(store).getAll();
+        getAll.onsuccess = () => resolve(getAll.result as T[]);
+        getAll.onerror = () =>
+          reject(new Error(`Lecture de « mezanno/${store} » impossible : ${String(getAll.error)}`));
+      });
+    interface SourceRow {
+      id: string;
+      type: string;
+      name: string;
+      pageCount: number;
+    }
+    interface ContentRow {
+      id: string;
+      // La ligne `sourceContents` EST le content (discriminant `type` au sommet,
+      // cf. db.ts et `add` de sources.ts) — pas d'emballage `.content`.
+      type: string;
+      localFile?: {
+        outputDirectoryHandle?: unknown;
+        folderName: string;
+        manifestName: string;
+      };
+    }
+    const [sources, contents] = await Promise.all([
+      getAllFrom<SourceRow>('sources'),
+      getAllFrom<ContentRow>('sourceContents'),
+    ]);
+    database.close();
+
+    const rows: StoredLocalSourceRow[] = [];
+    for (const source of sources.filter((row) => row.type === 'local')) {
+      const localFile = contents.find((row) => row.id === source.id)?.localFile;
+      const row: StoredLocalSourceRow = {
+        id: source.id,
+        name: source.name,
+        pageCount: source.pageCount,
+        folderName: localFile?.folderName ?? '',
+        manifestName: localFile?.manifestName ?? '',
+        hasRealHandle: localFile?.outputDirectoryHandle instanceof FileSystemDirectoryHandle,
+      };
+      const handle = localFile?.outputDirectoryHandle as FileSystemDirectoryHandle | undefined;
+      if (handle instanceof FileSystemDirectoryHandle) {
+        row.handleName = handle.name;
+        row.permission = await handle.queryPermission({ mode: 'read' });
+        if (row.permission === 'granted') {
+          const files: Record<string, number> = {};
+          for await (const [name, child] of handle.entries()) {
+            if (child.kind === 'file') {
+              const fileHandle = child as FileSystemFileHandle;
+              files[name] = (await fileHandle.getFile()).size;
+            }
+          }
+          row.handleFiles = files;
+        }
+      }
+      rows.push(row);
+    }
+    return rows;
+  });
+}

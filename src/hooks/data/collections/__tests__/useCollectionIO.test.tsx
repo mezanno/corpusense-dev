@@ -37,9 +37,11 @@
  *   propre du hook).
  *
  * Écarts constatés / caractérisations (règle 7 — documentés, pas corrigés) :
- * - contrairement à l'importateur, l'exportateur n'utilise PAS `t()` : les messages de
- *   log sont des phrases anglaises littérales (les assertions ci-dessous les verrouillent
- *   telles quelles — incohérence de i18n avec les lots 1–2, hors périmètre) ;
+ * - contrairement à l'importateur, l'exportateur n'utilisait PAS `t()` : les messages de
+ *   log historiques sont des phrases anglaises littérales (les assertions ci-dessous les
+ *   verrouillent telles quelles). Depuis l'issue #4 lot 1, seuls les MESSAGES NOUVEAUX
+ *   (octets locaux, plafond, permission) passent par les clés i18n ; les phrases
+ *   littérales restent en place telles que caractérisées ;
  * - collection inexistante ou manifest en échec → `continue` SANS tick de `setProgress` :
  *   la progression finale peut rester sous 100 alors que le statut est `done` et que le
  *   ZIP est écrit ;
